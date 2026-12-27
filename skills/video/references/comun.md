@@ -34,6 +34,8 @@ Nunca edites uno de estos archivos: guarda otro con fecha nueva y manda el más 
 
 En la nube el equipo se borra al terminar, así que la memoria vive en una carpeta de Drive llamada `pipe-video`.
 
+**Con Google Drive para escritorio**, si trabajas en el equipo de la persona y Drive aparece como una carpeta, por ejemplo `G:\Mi unidad`. Es la vía más simple y sirve para cualquier tamaño. Define `PIPE_VIDEO_DATOS` como la carpeta `pipe-video` dentro de Drive y, en cada clase de video, guarda la ruta de la carpeta en vez de su ID. Los archivos se copian como en cualquier carpeta. Antes de dar por entregado un video, comprueba que Drive terminó de sincronizarlo.
+
 **Con rclone** (si existe la variable `RCLONE_CONFIG_DRIVE_TOKEN`). Es la única vía para videos de más de 7 MB:
 
 ```bash
@@ -47,7 +49,7 @@ rclone copy <archivo.mp4> "DRIVE,root_folder_id=<ID de la carpeta>:"
 
 Si no hay ninguna de las dos vías, dilo al empezar: lo que hagas se perderá al cerrar la sesión.
 
-El ID de la carpeta de cada video sale de:
+La carpeta de cada video sale de:
 
 ```bash
 python3 <raíz>/scripts/estado.py carpeta "<clase>" grabaciones|editados|publicados|recursos
