@@ -1,0 +1,403 @@
+{
+  "herramientas": [
+    {
+      "id": "ffmpeg",
+      "repo": "https://github.com/FFmpeg/FFmpeg",
+      "uso": "base",
+      "funcion": "Corta, une, mide y exporta video.",
+      "licencia": "LGPL-2.1+ / GPL",
+      "fuente": "sistema",
+      "nube": true,
+      "instalar": "apt install ffmpeg, brew install ffmpeg o winget install ffmpeg",
+      "prueba": [
+        "ffmpeg",
+        "-version"
+      ]
+    },
+    {
+      "id": "yt-dlp",
+      "repo": "https://github.com/yt-dlp/yt-dlp",
+      "uso": "base",
+      "funcion": "Lee datos, subtítulos y videos públicos de YouTube, TikTok y otras redes.",
+      "licencia": "Unlicense",
+      "fuente": "pypi",
+      "paquete": "yt-dlp",
+      "version": "2026.12.12",
+      "nube": true,
+      "sitios": [
+        "www.youtube.com",
+        "www.tiktok.com"
+      ],
+      "prueba": [
+        "{python}",
+        "-m",
+        "yt_dlp",
+        "--version"
+      ]
+    },
+    {
+      "id": "whisper",
+      "repo": "https://github.com/openai/whisper",
+      "uso": "base",
+      "funcion": "Transcribe con tiempo por palabra, sin claves.",
+      "licencia": "MIT",
+      "fuente": "pypi",
+      "paquete": "openai-whisper",
+      "version": "20250625",
+      "nube": true,
+      "sitios": [
+        "openaipublic.azureedge.net"
+      ],
+      "prueba": [
+        "{python}",
+        "-c",
+        "import whisper"
+      ]
+    },
+    {
+      "id": "last30days",
+      "repo": "https://github.com/mvanhorn/last30days-skill",
+      "uso": "base",
+      "funcion": "Busca qué se habló de un tema en los últimos 30 días.",
+      "licencia": "MIT",
+      "licencia_sha256": "65eae3413a799ac709dd09aeb38d77191970da5702304c1bb00ce83369f968cf",
+      "fuente": "git",
+      "seguir": "etiqueta",
+      "version": "v5.1.2",
+      "commit": "d95277f2d684b4004383158cd71772e82dfd5cdb",
+      "nube": true,
+      "claves": [
+        "SCRAPECREATORS_API_KEY (TikTok e Instagram)",
+        "XAI_API_KEY o X_BEARER_TOKEN (X)"
+      ],
+      "leer": "skills/last30days/SKILL.md"
+    },
+    {
+      "id": "agent-reach",
+      "repo": "https://github.com/Panniantong/Agent-Reach",
+      "uso": "base",
+      "funcion": "Busca en Facebook, Instagram, X y YouTube con tu propia sesión.",
+      "licencia": "MIT",
+      "licencia_sha256": "153446daa1ea162e43440085d0c3333eb57452bd68625eb77472d6eb5cbc69b7",
+      "fuente": "git",
+      "seguir": "etiqueta",
+      "version": "v1.6.3",
+      "commit": "aa2aaa64a20200087d14527c0c9c08c230847227",
+      "nube": false,
+      "aviso": "El paquete agent-reach de PyPI es de otra persona. Pide que inicies sesión en tu PC.",
+      "leer": "agent_reach/skill/SKILL.md",
+      "pip": [
+        "."
+      ]
+    },
+    {
+      "id": "instagram-agent",
+      "repo": "https://github.com/Jakeschincariol/instagram-agent-skill",
+      "uso": "base",
+      "funcion": "26 fórmulas de hook, puntaje de hooks y revisión de textos.",
+      "licencia": "MIT",
+      "licencia_sha256": "a0f6ee50bbc7bb414ce1b0a36e1e22ebbf6293b99953ce1a3935075e1a1b6f03",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "d03c56b",
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "nube": true,
+      "leer": "skills/ig-reel/SKILL.md",
+      "prueba": [
+        "{python}",
+        "skills/ig-reel/hookscore.py",
+        "--help"
+      ]
+    },
+    {
+      "id": "humanizer",
+      "repo": "https://github.com/blader/humanizer",
+      "uso": "base",
+      "funcion": "Quita el tono de máquina a guiones y textos.",
+      "licencia": "MIT",
+      "licencia_sha256": "5b677a53cbbff331e1455915786ce6e43e74fc7e5289d495b920949f8dbf437f",
+      "fuente": "git",
+      "seguir": "etiqueta",
+      "version": "v5.0.2",
+      "commit": "772ddef05eaca885ea74a24eb3ff56c96a200a3b",
+      "nube": true,
+      "leer": "SKILL.md"
+    },
+    {
+      "id": "video-use",
+      "repo": "https://github.com/browser-use/video-use",
+      "uso": "base",
+      "funcion": "Corta grabaciones a partir de la transcripción y pone subtítulos.",
+      "licencia": "MIT",
+      "licencia_sha256": "8d4b64e4bfcb0d98045e0f4a1b667c00b41e22aa0a44f9d0019c32202dc2960d",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "43cfc56",
+      "commit": "43cfc566833548093455c9d4a46bd69913b7e552",
+      "nube": true,
+      "aviso": "No uses su transcribe.py, que pide clave de ElevenLabs. scripts/editar.py deja la transcripción lista.",
+      "leer": "SKILL.md",
+      "pip": [
+        "requests",
+        "librosa",
+        "matplotlib",
+        "pillow",
+        "numpy"
+      ],
+      "prueba": [
+        "{python}",
+        "helpers/render.py",
+        "--help"
+      ]
+    },
+    {
+      "id": "hyperframes",
+      "repo": "https://github.com/heygen-com/hyperframes",
+      "uso": "base",
+      "funcion": "Anima con HTML y exporta MP4.",
+      "licencia": "Apache-2.0",
+      "fuente": "npm",
+      "paquete": "hyperframes",
+      "version": "0.10.79",
+      "nube": true,
+      "leer": "node_modules/hyperframes/dist/skills/hyperframes/SKILL.md",
+      "prueba": [
+        "node",
+        "node_modules/hyperframes/bin/hyperframes.mjs",
+        "--version"
+      ]
+    },
+    {
+      "id": "kokoro",
+      "repo": "https://github.com/thewh1teagle/kokoro-onnx",
+      "uso": "base",
+      "funcion": "Voz local en español para HyperFrames.",
+      "licencia": "MIT",
+      "fuente": "pypi",
+      "paquete": "kokoro-onnx",
+      "version": "0.7.0",
+      "nube": true,
+      "pip": [
+        "soundfile"
+      ],
+      "prueba": [
+        "{python}",
+        "-c",
+        "import kokoro_onnx, soundfile"
+      ]
+    },
+    {
+      "id": "postiz",
+      "repo": "https://github.com/gitroomhq/postiz-app",
+      "uso": "base",
+      "funcion": "Conecta las redes, programa y publica. Vive en tu PC.",
+      "licencia": "AGPL-3.0",
+      "licencia_sha256": "35ad19ffbe6a0031eeae4ecdba641bbfc85b27e56950d3153a3d2dc879e60037",
+      "fuente": "git",
+      "seguir": "etiqueta",
+      "version": "v2.31.0",
+      "commit": "fac8de3eda2c79babfba1e962f0e4730479120e7",
+      "nube": false,
+      "aviso": "Lo instala el asistente con Docker, no este comando."
+    },
+    {
+      "id": "postiz-compose",
+      "repo": "https://github.com/gitroomhq/postiz-docker-compose",
+      "uso": "base",
+      "funcion": "Archivos de Docker oficiales de Postiz.",
+      "licencia": "AGPL-3.0",
+      "licencia_sha256": "35ad19ffbe6a0031eeae4ecdba641bbfc85b27e56950d3153a3d2dc879e60037",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "dd4969e",
+      "commit": "dd4969e5e694cd009619a0d53cff14c21104580b",
+      "nube": false,
+      "prueba": [
+        "docker",
+        "compose",
+        "version"
+      ]
+    },
+    {
+      "id": "postiz-cli",
+      "repo": "https://github.com/gitroomhq/postiz-agent",
+      "uso": "base",
+      "funcion": "Le da órdenes a Postiz desde la nube o tu PC.",
+      "licencia": "AGPL-3.0",
+      "fuente": "npm",
+      "paquete": "postiz",
+      "version": "2.0.38",
+      "nube": true,
+      "claves": [
+        "POSTIZ_API_KEY"
+      ],
+      "leer": "node_modules/postiz/SKILL.md",
+      "prueba": [
+        "node",
+        "node_modules/postiz/dist/index.js",
+        "--version"
+      ]
+    },
+    {
+      "id": "rea-video",
+      "repo": "https://github.com/JuneYaooo/rea-video",
+      "uso": "segun",
+      "funcion": "Desarma un video de referencia toma por toma.",
+      "licencia": "Apache-2.0",
+      "licencia_sha256": "4a821dbf7b7ef7e77249a66b224b3aeeaec56fa9edf1106bdbc21e1be5c219d7",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "00bd886",
+      "commit": "00bd88621d248bbef7660c76bf4b9f902ab3140e",
+      "nube": true,
+      "leer": "skills/rea-video/SKILL.md"
+    },
+    {
+      "id": "earshot",
+      "repo": "https://github.com/Leonxlnx/earshot",
+      "uso": "segun",
+      "funcion": "Crea efectos de sonido.",
+      "licencia": "MIT",
+      "licencia_sha256": "10d08fdc2af8efd85e96f15152514e9747d480e3a8f7a1018ec86653d1fc1040",
+      "fuente": "git",
+      "seguir": "etiqueta",
+      "version": "v1.0.0",
+      "commit": "7a7f7c5c70d4a763a1eca4b3666af7c77e313f97",
+      "nube": true,
+      "aviso": "El paquete earshot de PyPI es de otra persona.",
+      "leer": "skills/earshot/SKILL.md",
+      "pip": [
+        "."
+      ],
+      "prueba": [
+        "{python}",
+        "-c",
+        "import earshot"
+      ]
+    },
+    {
+      "id": "huashu-design",
+      "repo": "https://github.com/alchaincyf/huashu-design",
+      "uso": "segun",
+      "funcion": "Diseño y animación en HTML con estilo editorial.",
+      "licencia": "MIT",
+      "licencia_sha256": "c944ff65169e37f77a8624a7e202f64cfd612a1a21eb7bfae244460266af8149",
+      "fuente": "git",
+      "seguir": "etiqueta",
+      "version": "v4.1.0",
+      "commit": "c9d702d34b3487a5f71b4eb7cb085e93f827d6d7",
+      "nube": true,
+      "leer": "SKILL.md"
+    },
+    {
+      "id": "claude-animated-shorts",
+      "repo": "https://github.com/mromidev/claude-animated-shorts",
+      "uso": "segun",
+      "funcion": "Historias verticales con personajes 2D en un mundo 3D.",
+      "licencia": "MIT",
+      "licencia_sha256": "01a273879d1f07b5e6fe024f14f240655abf30cf3f8186d7a858f3720b5be954",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "e3b817b",
+      "commit": "e3b817b6afc6cd413466d43f11ba31209e034bbf",
+      "nube": true,
+      "aviso": "Usa Remotion, que pide licencia paga a empresas de más de 3 personas.",
+      "leer": "SKILL.md"
+    },
+    {
+      "id": "video-shotcraft",
+      "repo": "https://github.com/Vincentwei1021/video-shotcraft",
+      "uso": "segun",
+      "funcion": "Recetas de tomas para promocionar productos.",
+      "licencia": "Apache-2.0",
+      "licencia_sha256": "aca83bfa90d6484408f53a06091fb5cb80da30d2df3eb2a42b9bed0d72786979",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "ab34074",
+      "commit": "ab34074c46f78e9bce3ea8455203d5c684f136eb",
+      "nube": true,
+      "aviso": "Usa Remotion, que pide licencia paga a empresas de más de 3 personas.",
+      "leer": "SKILL.md"
+    },
+    {
+      "id": "lemo-opuscar",
+      "repo": "https://github.com/lemomo-ai/lemo-opuscar",
+      "uso": "segun",
+      "funcion": "99 estilos de cine dibujados con código.",
+      "licencia": "MIT + CC BY-NC",
+      "licencia_sha256": "707d5333eb555db488709ed0c3e2945e15bf183bfb5e4052bbb435346c1770ac",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "439b98a",
+      "commit": "439b98af08b04400f8fd8a8dd19cd773c0c96532",
+      "nube": true,
+      "aviso": "Sus guías son CC BY-NC: úsalas para tus videos, no las copies a otro proyecto. Pide FFmpeg 7.",
+      "leer": "plugin/skills/lemo-opuscar/SKILL.md"
+    },
+    {
+      "id": "rapier",
+      "repo": "https://github.com/dimforge/rapier",
+      "uso": "segun",
+      "funcion": "Física que da el mismo resultado en cada render.",
+      "licencia": "Apache-2.0",
+      "fuente": "npm",
+      "paquete": "@dimforge/rapier2d-deterministic-compat",
+      "version": "0.21.0",
+      "nube": true
+    },
+    {
+      "id": "anti-slop",
+      "repo": "https://github.com/miqdadbadjuber/anti-slop",
+      "uso": "segun",
+      "funcion": "Reglas para que textos y pantallas no parezcan genéricos.",
+      "licencia": "MIT",
+      "licencia_sha256": "dd4e14792fd82265b3ac002e2caecc39fa9ccb0e12ccb460cc5f569a5502cdbc",
+      "fuente": "git",
+      "seguir": "etiqueta",
+      "version": "v4.1.9",
+      "commit": "bf84720b8e00e0c04f94825844440314ef4794f4",
+      "nube": true
+    },
+    {
+      "id": "openmontage",
+      "repo": "https://github.com/OpenMontageInc/OpenMontage",
+      "uso": "opcional",
+      "funcion": "Sistema completo de producción. Se ejecuta aparte.",
+      "licencia": "AGPL-3.0",
+      "licencia_sha256": "2cd0fb7883a3b3553dedbb0bad171646d46f51e2642951aae7c59cb5cec86c46",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "cdf36a0",
+      "commit": "cdf36a075870201b164c1d865c00dbf7243c9ac0",
+      "nube": true,
+      "aviso": "AGPL-3.0: no copies su código a pipe-video."
+    },
+    {
+      "id": "wan2.2",
+      "repo": "https://github.com/Wan-Video/Wan2.2",
+      "uso": "opcional",
+      "funcion": "Genera video con IA.",
+      "licencia": "Apache-2.0",
+      "licencia_sha256": "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "1ea34ff",
+      "commit": "1ea34ff48f87168174e12956e200b1d908b1c5ff",
+      "nube": false,
+      "aviso": "Necesita una GPU de 24 GB o más."
+    },
+    {
+      "id": "awesome-video-skills",
+      "repo": "https://github.com/zhuyansen/awesome-claude-video-skills",
+      "uso": "catalogo",
+      "funcion": "Lista para descubrir herramientas nuevas.",
+      "licencia": "CC0-1.0",
+      "licencia_sha256": "62c5356521d4fa980246d46ac77f4326177dc5075aa1b6138bb30588c25728af",
+      "fuente": "git",
+      "seguir": "commit",
+      "version": "9250ece",
+      "commit": "9250ecee8a58be9f21bffb0f92aac06035aac529",
+      "nube": true
+    }
+  ]
+}

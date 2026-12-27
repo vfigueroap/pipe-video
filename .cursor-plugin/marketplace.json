@@ -1,0 +1,16 @@
+{
+  "name": "pipe-video",
+  "owner": {
+    "name": "Vicente Figueroa"
+  },
+  "metadata": {
+    "description": "Del primer apunte al video publicado: busca ideas, escribe guiones y hooks, edita o anima, revisa, sube con tu aprobación y aprende de las estadísticas."
+  },
+  "plugins": [
+    {
+      "name": "pipe-video",
+      "source": "./",
+      "description": "Del primer apunte al video publicado: busca ideas, escribe guiones y hooks, edita o anima, revisa, sube con tu aprobación y aprende de las estadísticas."
+    }
+  ]
+}

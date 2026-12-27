@@ -1,0 +1,85 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import estado as e
+
+
+class ConDatos(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.datos = Path(tmp.name)
+
+
+class Memoria(ConDatos):
+    def test_manda_la_copia_mas_nueva_aunque_se_guarde_seguido(self):
+        for n in range(5):
+            e.guardar(self.datos, "config", {"n": n})
+        self.assertEqual(e.leer(self.datos, "config"), {"n": 4})
+        self.assertEqual(len(list(self.datos.glob("config-*.json"))), 5)
+
+    def test_recuerda_la_carpeta_de_cada_clase(self):
+        e.recordar_clase(self.datos, "Educativo", descripcion="hablo a cámara", carpetas={"editados": "ID-E"})
+        e.recordar_clase(self.datos, "Clipping", publicar="manual", carpetas={"editados": "ID-C"})
+        self.assertEqual(e.carpeta(self.datos, "Educativo", "editados"), "ID-E")
+        self.assertEqual(e.carpeta(self.datos, "clipping", "editados"), "ID-C")
+
+    def test_corregir_una_clase_conserva_lo_que_no_se_menciona(self):
+        e.recordar_clase(self.datos, "Educativo", descripcion="hablo a cámara", carpetas={"editados": "1", "recursos": "2"})
+        e.recordar_clase(self.datos, "Educativo", ejemplo="3 errores", carpetas={"editados": "9"})
+        c = e.clase(self.datos, "Educativo")
+        self.assertEqual(c["carpetas"], {"editados": "9", "recursos": "2"})
+        self.assertEqual((c["descripcion"], c["ejemplos"]), ("hablo a cámara", ["3 errores"]))
+
+    def test_clase_desconocida_obliga_a_preguntar(self):
+        e.recordar_clase(self.datos, "Educativo", carpetas={"editados": "1"})
+        with self.assertRaisesRegex(e.Alto, "(?s)Reto.*Educativo"):
+            e.carpeta(self.datos, "Reto", "editados")
+
+    def test_etapa_sin_carpeta_obliga_a_preguntar(self):
+        e.recordar_clase(self.datos, "Educativo", carpetas={"editados": "1"})
+        with self.assertRaisesRegex(e.Alto, "publicados"):
+            e.carpeta(self.datos, "Educativo", "publicados")
+
+
+class Recorrido(ConDatos):
+    def setUp(self):
+        super().setUp()
+        e.recordar_clase(self.datos, "Educativo", carpetas={"editados": "1"})
+
+    def nuevo(self, ruta):
+        return e.nuevo(self.datos, "¡3 Errores de Edición!", "Educativo", ruta)
+
+    def test_el_id_sirve_como_nombre_de_carpeta(self):
+        self.assertRegex(self.nuevo("grabado"), r"^\d{4}-\d{2}-\d{2}-3-errores-de-edicion$")
+
+    def test_dos_videos_con_el_mismo_titulo_no_se_pisan(self):
+        self.assertNotEqual(self.nuevo("grabado"), self.nuevo("grabado"))
+
+    def test_grabado_no_se_salta_la_grabacion(self):
+        v = self.nuevo("grabado")
+        e.mover(self.datos, v, "Con guion")
+        with self.assertRaises(e.Alto):
+            e.mover(self.datos, v, "Edición")
+
+    def test_animado_pasa_directo_a_edicion(self):
+        v = self.nuevo("animado")
+        e.mover(self.datos, v, "Con guion")
+        e.mover(self.datos, v, "Edición")
+        self.assertEqual(e.video(self.datos, v)["estado"], "Edición")
+
+    def test_publicado_exige_el_enlace(self):
+        v = self.nuevo("animado")
+        for paso in ("Con guion", "Edición", "En revisión", "Listo"):
+            e.mover(self.datos, v, paso)
+        with self.assertRaisesRegex(e.Alto, "enlace"):
+            e.mover(self.datos, v, "Publicado")
+        e.mover(self.datos, v, "Publicado", enlace="https://youtu.be/x")
+        self.assertEqual(e.video(self.datos, v)["enlaces"], ["https://youtu.be/x"])
+
+
+if __name__ == "__main__":
+    unittest.main()

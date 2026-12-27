@@ -1,0 +1,27 @@
+{
+  "name": "pipe-video",
+  "version": "0.1.0",
+  "description": "Del primer apunte al video publicado: busca ideas, escribe guiones y hooks, edita o anima, revisa, sube con tu aprobación y aprende de las estadísticas.",
+  "author": {
+    "name": "Vicente Figueroa"
+  },
+  "homepage": "https://github.com/vfigueroap/pipe-video",
+  "repository": "https://github.com/vfigueroap/pipe-video",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "tiktok",
+    "instagram",
+    "youtube",
+    "guiones",
+    "hooks",
+    "edicion",
+    "metricas"
+  ],
+  "displayName": "pipe-video",
+  "category": "Productivity",
+  "suggestedPrompts": [
+    "Busca ideas de video para mi nicho",
+    "Edita la grabación que subí a Drive"
+  ]
+}
