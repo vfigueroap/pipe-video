@@ -2,8 +2,10 @@
 """Sube videos por Postiz. Solo sale lo que la persona aprobó, tal como lo aprobó."""
 import argparse
 import hashlib
+import html
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,27 +15,35 @@ from pathlib import Path
 import estado
 import herramientas
 from estado import Alto
+from revisar import datos as datos_video
 
 REDES = ("instagram", "facebook", "tiktok", "youtube", "x")
 APROBADO = ("archivo_sha256", "red", "cuenta", "texto", "titulo", "hora", "directo", "con_ia")
+TITULO_MAXIMO = {"youtube": 100, "tiktok": 90}
 TOLERANCIA = timedelta(minutes=10)
+ESPERA = timedelta(minutes=2)
 
 
-def postiz(*args):
-    """Corre la CLI de Postiz y devuelve su JSON, que viene después de un mensaje."""
+def cli_postiz(*args):
     if not os.environ.get("POSTIZ_API_URL"):
         raise Alto("Falta POSTIZ_API_URL, la dirección de tu Postiz terminada en /api.")
     registro = herramientas.leer(herramientas.RAIZ / "herramientas.json")
     cli = herramientas.instalar(herramientas.buscar_fila(registro, "postiz-cli")) / "node_modules/postiz/dist/index.js"
     # En la nube la clave real la agrega el proxy; la CLI solo exige que la variable exista.
     entorno = {"POSTIZ_API_KEY": "la-agrega-el-entorno", **os.environ}
-    r = subprocess.run(["node", str(cli), *args], capture_output=True, text=True, env=entorno)
+    r = subprocess.run(["node", str(cli), *args], capture_output=True, encoding="utf-8", env=entorno)
     if r.returncode:
         raise Alto(f"Postiz respondió con error: {(r.stderr or r.stdout).strip()[-600:]}")
-    lineas = r.stdout.splitlines()
+    return r.stdout
+
+
+def postiz(*args):
+    """Devuelve el JSON que la CLI imprime después de su mensaje."""
+    texto = cli_postiz(*args)
+    lineas = texto.splitlines()
     inicio = next((i for i, l in enumerate(lineas) if l[:1] in "{[" and l), None)
     if inicio is None:
-        raise Alto(f"No entendí la respuesta de Postiz: {r.stdout[-300:]}")
+        raise Alto(f"No entendí la respuesta de Postiz: {texto[-300:]}")
     return json.loads("\n".join(lineas[inicio:]))
 
 
@@ -61,21 +71,32 @@ def vigente(hora):
     return hora
 
 
-def aprobar(datos, id_, archivo, red, cuenta, texto, titulo, hora, directo=False, con_ia=False):
-    """Registra el sí de la persona. Llamar solo después de que lo haya dicho para este video."""
+def publicable(datos, id_):
     v = estado.video(datos, id_)
     if estado.clase(datos, v["clase"])["publicar"] == "manual":
         raise Alto(f"La clase «{v['clase']}» se publica a mano. Entrega el archivo y pide el enlace.")
-    if v["estado"] != "Listo":
-        raise Alto(f"El video está en {v['estado']}. Solo se aprueba uno que ya está Listo.")
+    if v["estado"] not in ("Listo", "Publicado"):
+        raise Alto(f"El video está en {v['estado']}. Solo se publica uno que ya está Listo.")
+    return v
+
+
+def aprobar(datos, id_, archivo, red, cuenta, texto, titulo, hora, directo=False, con_ia=False):
+    """Registra el sí de la persona. Llamar solo después de que lo haya dicho para este video."""
+    v = publicable(datos, id_)
     if v.get("publicaciones", {}).get(red, {}).get("envio"):
-        raise Alto(f"Este video ya se envió a {red}.")
+        raise Alto(f"Este video ya se envió a {red}, o quedó en duda. Corre subir para averiguarlo, o anular para partir de nuevo.")
+    if len(titulo) > TITULO_MAXIMO.get(red, 10_000):
+        raise Alto(f"El título tiene {len(titulo)} letras y {red} acepta {TITULO_MAXIMO[red]}.")
     hora = vigente(leer_hora(hora))
     archivo = Path(archivo).resolve()
     registro = {"archivo": str(archivo), "archivo_sha256": sha256(archivo), "red": red, "cuenta": cuenta, "texto": texto,
                 "titulo": titulo, "hora": hora.strftime("%Y-%m-%dT%H:%M:%SZ"), "directo": directo, "con_ia": con_ia}
     registro["huella"] = huella(registro)
     v.setdefault("publicaciones", {})[red] = registro
+    try:
+        v["segundos"] = datos_video(archivo)["segundos"]  # Para pasar el tiempo medio a porcentaje.
+    except Alto:
+        pass
     estado.guardar_video(datos, id_, v)
     return registro
 
@@ -85,27 +106,42 @@ def ajustes(r):
     if r["red"] == "instagram":
         return {"post_type": "post", **ia}
     if r["red"] == "youtube":
-        return {"title": r["titulo"][:100], "type": "public", "selfDeclaredMadeForKids": "no", "tags": [], **ia}
+        return {"title": r["titulo"], "type": "public", "selfDeclaredMadeForKids": "no", "tags": [], **ia}
     if r["red"] == "x":
         return {"who_can_reply_post": "everyone", **ia}
     if r["red"] == "tiktok":
         # Sin auditoría de TikTok, publicar directo deja el video en privado.
-        return {"title": r["titulo"][:90], "content_posting_method": "DIRECT_POST" if r["directo"] else "UPLOAD",
+        return {"title": r["titulo"], "content_posting_method": "DIRECT_POST" if r["directo"] else "UPLOAD",
                 "privacy_level": "PUBLIC_TO_EVERYONE" if r["directo"] else "SELF_ONLY", "duet": True, "stitch": True,
                 "comment": True, "autoAddMusic": "no", "brand_content_toggle": False, "brand_organic_toggle": False,
                 "video_made_with_ai": r["con_ia"]}
-    return {}
+    return ia
+
+
+def en_postiz(r):
+    """Las publicaciones de Postiz cercanas a la hora de este envío."""
+    hora = leer_hora(r["hora"])
+    return postiz("posts:list", "--startDate", (hora - timedelta(days=2)).isoformat(), "--endDate", (hora + timedelta(days=2)).isoformat())["posts"]
+
+
+def igual_en_postiz(r):
+    """Otra sesión pudo subirlo sin que esta copia de los datos lo sepa: misma cuenta, mismo texto, misma hora."""
+    plano = lambda t: " ".join(re.sub(r"<[^>]+>", " ", html.unescape(t)).split())
+    hora = leer_hora(r["hora"])
+    for x in en_postiz(r):
+        desfase = datetime.fromisoformat(x["publishDate"]) - hora
+        if x["integration"]["id"] == r["cuenta"] and plano(x["content"]) == plano(r["texto"]) and -ESPERA < desfase < TOLERANCIA + ESPERA:
+            return x["id"]
+    return None
 
 
 def publicar(datos, id_, red, archivo=None):
-    v = estado.video(datos, id_)
+    v = publicable(datos, id_)
     r = v.get("publicaciones", {}).get(red)
     if not r:
         raise Alto(f"Falta tu aprobación para subir este video a {red}.")
     if r.get("envio") == "enviado":
         raise Alto(f"Este video ya se envió a {red}.")
-    if r.get("envio") == "en duda":
-        raise Alto("El envío anterior se cortó a la mitad. Mira en Postiz si salió antes de volver a intentarlo.")
     archivo = Path(archivo or r["archivo"])
     if not archivo.is_file():
         raise Alto(f"No está {archivo}. Baja de Drive el video aprobado e indica dónde quedó con --archivo.")
@@ -115,20 +151,49 @@ def publicar(datos, id_, red, archivo=None):
     cuentas = {c["id"]: c["identifier"] for c in postiz("integrations:list") if not c.get("disabled")}
     if cuentas.get(r["cuenta"], "").split("-")[0] != red:
         raise Alto(f"La cuenta {r['cuenta']} no es una cuenta activa de {red} en Postiz.")
+    if existente := igual_en_postiz(r):
+        r.update(envio="enviado", post=existente)
+        estado.guardar_video(datos, id_, v)
+        return r
+    if r.get("envio") == "en duda" and datetime.now(timezone.utc) - datetime.fromisoformat(r["intento"]) < ESPERA:
+        raise Alto("El envío anterior se cortó y todavía podría aparecer en Postiz. Espera un par de minutos y vuelve a intentarlo.")
     media = postiz("upload", str(archivo))
     envio = {"type": "schedule", "creationMethod": "CLI", "date": hora.strftime("%Y-%m-%dT%H:%M:%SZ"), "shortLink": False,
              "tags": [], "posts": [{"integration": {"id": r["cuenta"]}, "settings": ajustes(r),
                                     "value": [{"content": r["texto"], "image": [{"id": media["id"], "path": media["path"]}], "delay": 0}]}]}
     # Si esto se corta no hay cómo saber si salió, así que se anota antes de enviar.
-    r["envio"] = "en duda"
+    r.update(envio="en duda", intento=datetime.now(timezone.utc).isoformat())
     estado.guardar_video(datos, id_, v)
     with tempfile.TemporaryDirectory() as tmp:
         archivo = Path(tmp) / "post.json"
         archivo.write_text(json.dumps(envio, ensure_ascii=False), encoding="utf-8")
-        [post] = postiz("posts:create", "--json", str(archivo))
+        try:
+            [post] = postiz("posts:create", "--json", str(archivo))
+        except Alto as alto:
+            if "API Error (4" in str(alto):  # Rechazado: no salió y se puede corregir.
+                del r["envio"]
+                estado.guardar_video(datos, id_, v)
+            raise
     r.update(envio="enviado", post=post["postId"])
     estado.guardar_video(datos, id_, v)
     return r
+
+
+def anular(datos, id_, red):
+    """Cancela un envío programado o fallido. Lo que ya salió se borra en la red, no aquí."""
+    v = estado.video(datos, id_)
+    r = v.get("publicaciones", {}).get(red, {})
+    if not r.get("envio"):
+        raise Alto(f"No hay un envío a {red} que anular.")
+    post = r.get("post") or igual_en_postiz(r)
+    actual = next((x for x in en_postiz(r) if x["id"] == post), None)
+    if actual and actual["state"] == "PUBLISHED":
+        raise Alto(f"El video ya se publicó en {red}. Bórralo desde la app de la red.")
+    if actual:
+        cli_postiz("posts:delete", post)
+    del v["publicaciones"][red]
+    estado.guardar_video(datos, id_, v)
+    return f"Envío a {red} anulado."
 
 
 def enlaces(datos, id_):
@@ -138,15 +203,14 @@ def enlaces(datos, id_):
     for red, r in v.get("publicaciones", {}).items():
         if r.get("envio") != "enviado":
             continue
-        hora = leer_hora(r["hora"])
-        lista = postiz("posts:list", "--startDate", (hora - timedelta(days=2)).isoformat(), "--endDate", (hora + timedelta(days=2)).isoformat())
-        post = next((x for x in lista["posts"] if x["id"] == r["post"]), {})
+        post = next((x for x in en_postiz(r) if x["id"] == r["post"]), {})
         if post.get("state") == "ERROR":
             salida[red] = f"error: {post.get('error')}"
         elif post.get("state") != "PUBLISHED":
             salida[red] = "pendiente"
         elif red == "tiktok" and not r["directo"]:
-            salida[red] = "en tu bandeja de TikTok: termínalo en la app antes de 24 horas y pásame el enlace"
+            salida[red] = ("en tu bandeja de TikTok. Termínalo en la app antes de 24 horas y pásame el enlace. "
+                           f"Pega este texto, que TikTok no recibe solo: {r['texto']}" + (" Marca también que tiene contenido hecho con IA." if r["con_ia"] else ""))
         else:
             salida[red] = r["enlace"] = post["releaseURL"]
             if post["releaseURL"] not in v["enlaces"]:
@@ -177,6 +241,9 @@ def main():
     s.add_argument("id")
     s.add_argument("--red", choices=REDES, required=True)
     s.add_argument("--archivo", type=Path, help="si el video aprobado ahora está en otra ruta")
+    x = sub.add_parser("anular", help="cancela un envío programado o fallido")
+    x.add_argument("id")
+    x.add_argument("--red", choices=REDES, required=True)
     n = sub.add_parser("enlaces", help="trae los enlaces de lo ya enviado")
     n.add_argument("id")
     args = p.parse_args()
@@ -187,6 +254,8 @@ def main():
                          args.titulo, args.hora, args.directo, args.con_ia)
     elif args.orden == "subir":
         salida = publicar(args.datos, args.id, args.red, args.archivo)
+    elif args.orden == "anular":
+        salida = anular(args.datos, args.id, args.red)
     else:
         salida = enlaces(args.datos, args.id)
     print(json.dumps(salida, indent=2, ensure_ascii=False))

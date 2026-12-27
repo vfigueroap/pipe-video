@@ -31,7 +31,7 @@ Muestra una tabla: herramienta, versión actual, versión nueva, qué mejora, ri
 python3 <raíz>/scripts/herramientas.py aplicar <id>
 ```
 
-Instala la nueva al lado de la actual y corre su prueba. Si pasa, cambia la versión fija y sube la del plugin. Si falla, no cambia nada. Si cambió la licencia, se detiene: explica qué cambia y usa `--acepto-licencia` solo con el sí de la persona.
+Instala la nueva al lado de la actual y corre su prueba. Si pasa, cambia la versión fija y sube la del plugin. Si falla, no cambia nada. En los repos de git, si cambió la licencia se detiene: explica qué cambia y usa `--acepto-licencia` solo con el sí de la persona. En los paquetes de npm y PyPI no la compara: mírala tú.
 
 Después:
 
@@ -39,11 +39,14 @@ Después:
 2. Prueba el camino que usa esa herramienta con un video corto.
 3. Haz un commit por herramienta. Si algo falla después, `git revert` la devuelve.
 
-**Postiz** se cambia aquí, pero sigue corriendo la versión anterior en el equipo de la persona. Antes de pulsar «Instalar Postiz» otra vez en el asistente, respalda su base de datos:
+**Postiz** se cambia aquí, pero sigue corriendo la versión anterior en el equipo de la persona. Antes de pulsar «Instalar Postiz» otra vez en el asistente, respalda la base de datos y el archivo de claves. Uno no sirve sin el otro:
 
 ```bash
-docker exec postiz-postgres pg_dump -U postiz-user postiz-db-local > respaldo-postiz.sql
+docker exec postiz-postgres pg_dump -U postiz-user -f /tmp/respaldo.sql postiz-db-local
+docker cp postiz-postgres:/tmp/respaldo.sql respaldo-postiz.sql
 ```
+
+El archivo de claves es `~/.pipe-video/postiz/.env`. Que la persona lo copie a un lugar privado, nunca a Drive ni a git.
 
 ## Agregar o reemplazar un repo
 

@@ -14,7 +14,10 @@ PICO = -0.5  # dBFS
 
 
 def correr(args):
-    r = subprocess.run(args, capture_output=True, text=True)
+    try:
+        r = subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace")
+    except OSError as error:
+        raise Alto(f"Falta {args[0]}. Instala FFmpeg.") from error
     if r.returncode:
         raise Alto(f"FFmpeg no pudo leer el video: {r.stderr.strip()[-500:]}")
     return r

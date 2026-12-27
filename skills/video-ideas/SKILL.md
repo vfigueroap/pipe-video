@@ -34,7 +34,7 @@ python3 "$L/skills/last30days/scripts/last30days.py" "<tema>" --emit=json
 ## Pasos
 
 1. Elige con la persona entre 3 y 8 cuentas de su nicho, o búscalas por tema.
-2. Lanza un [investigador](../video/roles/investigador.md) por red, en paralelo.
+2. Instala primero las herramientas que usarán. Después lanza un [investigador](../video/roles/investigador.md) por red, en paralelo.
 3. Ordena por múltiplo: vistas del video ÷ mediana de su cuenta. Un video de 40.000 vistas en una cuenta que hace 4.000 enseña más que uno de un millón en una que siempre hace un millón.
 4. Si un referente vale la pena, desármalo toma por toma con `rea-video`.
 5. Reparte: cerca de 80 % sobre lo que ya funciona y 20 % experimentos.

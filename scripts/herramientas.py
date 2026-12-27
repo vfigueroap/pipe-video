@@ -34,7 +34,10 @@ def escribir(ruta, datos):
 
 
 def ejecutar(args, cwd=None):
-    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    try:
+        r = subprocess.run(args, cwd=cwd, capture_output=True, encoding="utf-8", errors="replace")
+    except OSError as error:
+        raise Alto(f"No pude ejecutar {args[0]}: ¿está instalado? ({error})") from error
     if r.returncode:
         detalle = (r.stderr or r.stdout).strip()[-800:]
         raise Alto(f"Falló {' '.join(map(str, args))}: {detalle}")

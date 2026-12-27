@@ -26,7 +26,9 @@ Necesitas Python 3.12, Node 22.19 y FFmpeg, o versiones posteriores. Lo demás s
    python3 pipe-video/scripts/asistente.py
    ```
 
-   Se abre una ventana que instala Postiz, te guía para crear la app de cada red y te pide cada clave en su casilla. Puedes cerrarla y seguir otro día.
+   Se abre una ventana que instala Postiz, crea tu usuario, te guía para crear la app de cada red y te pide cada clave en su casilla. Puedes cerrarla y seguir otro día.
+
+   Al terminar, copia `~/.pipe-video/postiz/.env` a un lugar privado. Ahí está la clave de la base de datos de Postiz.
 
 ## El recorrido
 
@@ -115,7 +117,7 @@ Los repos se instalan aparte y conservan su licencia. pipe-video no copia su có
 
 ## Qué está probado
 
-**Sí:** instalar las herramientas en la nube, buscar en YouTube y TikTok, transcribir en español, editar una toma con pausas, animar con voz, revisar, y publicar y medir contra un Postiz simulado. La configuración de Postiz se validó con Docker Compose.
+**Sí:** instalar las herramientas en la nube, buscar en YouTube y TikTok, transcribir en español, editar una toma con pausas, animar con voz, y revisar. Con un Postiz real y cuentas ficticias: entrar con la dirección de Tailscale, programar en las cinco redes, no repetir un envío y anularlo.
 
 **Falta:** publicar en redes reales, mover videos grandes con un permiso real de Drive, el asistente en Windows y Mac, la aprobación de las apps de Meta y TikTok, leer estadísticas reales, y la nube de Codex y Cursor.
 

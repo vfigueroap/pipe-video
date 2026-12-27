@@ -33,11 +33,17 @@ CAMPOS = ("vistas", "alcance", "likes", "comentarios", "compartidos", "guardados
 def de_postiz(respuesta):
     if isinstance(respuesta, dict):
         raise Alto("Postiz no sabe cuál es la publicación. Usa posts:missing y luego posts:connect de su CLI.")
-    datos = {}
+    datos, reproducciones = {}, None
     for metrica in respuesta:
         campo = ETIQUETAS.get(metrica["label"])
         if campo and metrica["data"]:
             datos[campo] = datos.get(campo, 0) + float(metrica["data"][-1]["total"])
+        elif metrica["label"] == "Plays" and metrica["data"]:
+            reproducciones = float(metrica["data"][-1]["total"])
+    if reproducciones is not None:
+        datos.setdefault("vistas", reproducciones)  # Facebook a veces solo manda reproducciones.
+    if not datos:
+        raise Alto("Postiz no entregó ningún dato. Puede que la cuenta haya que volver a conectarla, o que la red aún no los tenga.")
     return datos
 
 
@@ -91,21 +97,35 @@ def red_de(enlace):
     return next((red for parte, red in dominios.items() if parte in dominio), None)
 
 
-def dias(v):
-    return (date.today() - date.fromisoformat(v["publicado"])).days
+def dias(v, red):
+    """Cada red cuenta desde su propia publicación."""
+    hora = v.get("publicaciones", {}).get(red, {}).get("hora", v["publicado"])
+    return (date.today() - date.fromisoformat(hora[:10])).days
 
 
-def hito(v):
-    return max((h for h in HITOS if h <= dias(v)), default=0)
+def hito(v, red):
+    return max((h for h in HITOS if h <= dias(v, red)), default=0)
+
+
+def grupo(v, red):
+    """Con qué videos se compara: los de la misma cuenta, o los de la misma clase si se subió a mano."""
+    return red, v.get("publicaciones", {}).get(red, {}).get("cuenta", v["clase"])
 
 
 def anotar(datos, id_, red, valores):
     v = estado.video(datos, id_)
     if v["estado"] != "Publicado":
         raise Alto(f"El video {id_} todavía no está publicado.")
-    v.setdefault("mediciones", []).append({"red": red, "hito": hito(v), "fecha": date.today().isoformat(), **valores})
+    if "tiempo_medio_s" in valores and "porcentaje_medio" not in valores and v.get("segundos"):
+        valores = {**valores, "porcentaje_medio": round(valores["tiempo_medio_s"] / v["segundos"] * 100, 1)}
+    mediciones = v.setdefault("mediciones", [])
+    medicion = next((x for x in mediciones if (x["red"], x["hito"]) == (red, hito(v, red))), None)
+    if medicion is None:
+        medicion = {"red": red, "hito": hito(v, red)}
+        mediciones.append(medicion)
+    medicion.update(dia=dias(v, red), fecha=date.today().isoformat(), **valores)
     estado.guardar_video(datos, id_, v)
-    return v["mediciones"][-1]
+    return medicion
 
 
 def medir(datos, id_):
@@ -134,10 +154,13 @@ def videos(datos):
 def pendientes(datos):
     salida = []
     for v in videos(datos):
-        if v["estado"] != "Publicado" or not hito(v):
+        if v["estado"] != "Publicado":
             continue
         medidas = {(x["red"], x["hito"]) for x in v.get("mediciones", [])}
-        salida += [{"id": v["id"], "red": red_de(en), "hito": hito(v), "enlace": en} for en in v["enlaces"] if (red_de(en), hito(v)) not in medidas]
+        for enlace in v["enlaces"]:
+            red = red_de(enlace)
+            if hito(v, red) and (red, hito(v, red)) not in medidas:
+                salida.append({"id": v["id"], "red": red, "hito": hito(v, red), "enlace": enlace})
     return salida
 
 
@@ -167,7 +190,7 @@ def diagnosticar(medicion, otras):
         return campo
 
     inicio = comparable("salto_3s", "retencion_3s")
-    medio = comparable("porcentaje_medio", "tiempo_medio_s")
+    medio = comparable("porcentaje_medio")
     propias = [i for i in map(interaccion, otras) if i is not None]
     accion = interaccion(medicion)
     if accion is None or len(propias) < MINIMO:
@@ -185,15 +208,18 @@ def diagnosticar(medicion, otras):
 
 
 def informe(datos):
-    ultimas = {}
-    for v in videos(datos):
-        for x in v.get("mediciones", []):
-            ultimas[v["id"], x["red"], x["hito"]] = (v, x)
+    todos = videos(datos)
     filas = []
-    for (id_, red, h), (v, x) in ultimas.items():
-        otras = [y for (otro, r2, h2), (_, y) in ultimas.items() if otro != id_ and (r2, h2) == (red, h)]
-        filas.append({"id": id_, "titulo": v["titulo"], "clase": v["clase"], "hook": v.get("hook"), "prueba": v.get("prueba"), "red": red, "hito": h,
-                      **{c: x[c] for c in CAMPOS if c in x}, **diagnosticar(x, otras)})
+    for v in todos:
+        for x in v.get("mediciones", []):
+            otras = []
+            for otro in todos:
+                # Un video de 26 días no se compara con uno de 7: solo edades parecidas.
+                cerca = [y for y in otro.get("mediciones", []) if grupo(otro, y["red"]) == grupo(v, x["red"]) and abs(y["dia"] - x["dia"]) <= max(1, x["dia"] / 4)]
+                if otro["id"] != v["id"] and cerca:
+                    otras.append(min(cerca, key=lambda y: abs(y["dia"] - x["dia"])))
+            filas.append({"id": v["id"], "titulo": v["titulo"], "clase": v["clase"], "hook": v.get("hook"), "prueba": v.get("prueba"),
+                          "red": x["red"], "dia": x["dia"], **{c: x[c] for c in CAMPOS if c in x}, **diagnosticar(x, otras)})
     return sorted(filas, key=lambda f: f["multiplo"] or 0, reverse=True)
 
 

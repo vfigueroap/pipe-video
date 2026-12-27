@@ -1,9 +1,12 @@
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "scripts"))
 import estado as e
 
 
@@ -79,6 +82,15 @@ class Recorrido(ConDatos):
             e.mover(self.datos, v, "Publicado")
         e.mover(self.datos, v, "Publicado", enlace="https://youtu.be/x")
         self.assertEqual(e.video(self.datos, v)["enlaces"], ["https://youtu.be/x"])
+
+
+class Consola(unittest.TestCase):
+    def test_un_emoji_no_rompe_la_salida_en_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([sys.executable, str(RAIZ / "scripts/estado.py"), "--datos", tmp, "clase", "Educativo", "--descripcion", "tips 🚀"],
+                               capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual(r.returncode, 0, r.stderr[-300:])
+        self.assertIn("🚀", r.stdout.decode("utf-8"))
 
 
 if __name__ == "__main__":

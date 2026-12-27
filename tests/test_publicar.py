@@ -38,8 +38,20 @@ class PostizSimulado(BaseHTTPRequestHandler):
             return self.responder({"error": "se cayó"}, 500)
         if self.path.endswith("/upload"):
             return self.responder({"id": "m1", "path": "https://hp.example/uploads/a.mp4"})
-        self.server.recibidos.append(json.loads(cuerpo))
-        self.responder([{"postId": "p1", "integration": self.server.recibidos[-1]["posts"][0]["integration"]["id"]}])
+        if self.server.rechazo:
+            return self.responder({"message": self.server.rechazo}, 400)
+        envio = json.loads(cuerpo)
+        self.server.recibidos.append(envio)
+        id_ = f"p{len(self.server.recibidos)}"
+        [post] = envio["posts"]
+        self.server.publicados.append({"id": id_, "state": "QUEUE", "releaseURL": None, "publishDate": envio["date"], "content": post["value"][0]["content"],
+                                       "integration": {"id": post["integration"]["id"]}})
+        self.responder([{"postId": id_, "integration": post["integration"]["id"]}])
+
+    def do_DELETE(self):
+        id_ = self.path.rsplit("/", 1)[1]
+        self.server.publicados = [x for x in self.server.publicados if x["id"] != id_]
+        self.responder({"id": id_})
 
     def log_message(self, *a):
         pass
@@ -54,7 +66,7 @@ class Publicar(unittest.TestCase):
         self.archivo = self.datos / "final.mp4"
         self.archivo.write_bytes(b"video aprobado")
         self.servidor = ThreadingHTTPServer(("127.0.0.1", 0), PostizSimulado)
-        self.servidor.recibidos, self.servidor.publicados, self.servidor.rotas = [], [], set()
+        self.servidor.recibidos, self.servidor.publicados, self.servidor.rotas, self.servidor.rechazo = [], [], set(), None
         threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
         self.addCleanup(self.servidor.server_close)
         self.addCleanup(self.servidor.shutdown)
@@ -72,6 +84,9 @@ class Publicar(unittest.TestCase):
             e.mover(self.datos, id_, paso)
         return id_
 
+    def en_postiz(self, **cambios):
+        self.servidor.publicados[-1].update(cambios)
+
     def aprobar(self, red="instagram", cuenta="c-ig", hora=None, id_=None, **k):
         return p.aprobar(self.datos, id_ or self.id, self.archivo, red, cuenta, "Texto, con coma", "Tres errores", hora or self.hora.isoformat(), **k)
 
@@ -87,11 +102,17 @@ class Publicar(unittest.TestCase):
         self.assertEqual(post["value"][0]["image"][0]["path"], "https://hp.example/uploads/a.mp4")
         self.assertEqual(e.video(self.datos, self.id)["publicaciones"]["instagram"]["post"], "p1")
 
+    def test_al_aprobar_queda_la_duracion_para_las_metricas(self):
+        with mock.patch.object(p, "datos_video", lambda _: {"segundos": 21.5}):
+            self.aprobar()
+        self.assertEqual(e.video(self.datos, self.id)["segundos"], 21.5)
+
     def test_tiktok_va_a_la_bandeja_salvo_que_se_apruebe_directo(self):
         self.aprobar("tiktok", "c-tt")
         p.publicar(self.datos, self.id, "tiktok")
         otro = self.listo("Educativo")
-        self.aprobar("tiktok", "c-tt", id_=otro, directo=True)
+        # Mismo texto y cuenta, otro día: es otro video, no un duplicado.
+        self.aprobar("tiktok", "c-tt", id_=otro, directo=True, hora=(self.hora + timedelta(days=1)).isoformat())
         p.publicar(self.datos, otro, "tiktok")
         ajustes = [r["posts"][0]["settings"] for r in self.servidor.recibidos]
         self.assertEqual([a["content_posting_method"] for a in ajustes], ["UPLOAD", "DIRECT_POST"])
@@ -163,15 +184,94 @@ class Publicar(unittest.TestCase):
         p.publicar(self.datos, self.id, "instagram")
         self.assertEqual(len(self.servidor.recibidos), 1)
 
-    def test_si_no_se_sabe_si_salio_no_reintenta_a_ciegas(self):
+    def test_si_no_se_sabe_si_salio_espera_y_recien_ahi_reintenta(self):
         self.aprobar()
         self.servidor.rotas = {"/api/public/v1/posts"}
         with self.assertRaises(e.Alto):
             p.publicar(self.datos, self.id, "instagram")
         self.servidor.rotas = set()
-        with self.assertRaisesRegex(e.Alto, "Postiz"):
+        with self.assertRaisesRegex(e.Alto, "minutos"):
             p.publicar(self.datos, self.id, "instagram")
         self.assertEqual(self.servidor.recibidos, [])
+        with mock.patch.object(p, "ESPERA", timedelta(0)):
+            p.publicar(self.datos, self.id, "instagram")
+        self.assertEqual(len(self.servidor.recibidos), 1)
+
+    def test_si_otra_sesion_ya_lo_subio_no_sale_dos_veces(self):
+        self.aprobar()
+        vieja = e.video(self.datos, self.id)
+        p.publicar(self.datos, self.id, "instagram")
+        # Otra sesión guarda encima una copia anterior al envío.
+        e.guardar_video(self.datos, self.id, vieja)
+        p.publicar(self.datos, self.id, "instagram")
+        self.assertEqual(len(self.servidor.recibidos), 1)
+        self.assertEqual(e.video(self.datos, self.id)["publicaciones"]["instagram"]["post"], "p1")
+
+    def test_un_rechazo_de_la_red_permite_corregir_y_reintentar(self):
+        self.aprobar()
+        self.servidor.rechazo = "texto muy largo"
+        with self.assertRaisesRegex(e.Alto, "texto muy largo"):
+            p.publicar(self.datos, self.id, "instagram")
+        self.servidor.rechazo = None
+        self.aprobar()
+        p.publicar(self.datos, self.id, "instagram")
+        self.assertEqual(len(self.servidor.recibidos), 1)
+
+    def test_un_video_retirado_no_sale(self):
+        self.aprobar()
+        e.mover(self.datos, self.id, "Edición")
+        with self.assertRaises(e.Alto):
+            p.publicar(self.datos, self.id, "instagram")
+        for paso in ("En revisión", "Listo"):
+            e.mover(self.datos, self.id, paso)
+        with self.assertRaisesRegex(e.Alto, "aprob"):
+            p.publicar(self.datos, self.id, "instagram")
+        self.assertEqual(self.servidor.recibidos, [])
+
+    def test_no_se_retira_un_video_que_ya_esta_programado(self):
+        self.aprobar()
+        p.publicar(self.datos, self.id, "instagram")
+        with self.assertRaisesRegex(e.Alto, "anular"):
+            e.mover(self.datos, self.id, "Edición")
+        p.anular(self.datos, self.id, "instagram")
+        self.assertEqual(self.servidor.publicados, [])
+        e.mover(self.datos, self.id, "Edición")
+
+    def test_lo_ya_publicado_no_se_anula(self):
+        self.aprobar()
+        p.publicar(self.datos, self.id, "instagram")
+        self.en_postiz(state="PUBLISHED", releaseURL="https://instagram.com/reel/x")
+        with self.assertRaisesRegex(e.Alto, "ya se public"):
+            p.anular(self.datos, self.id, "instagram")
+        self.assertEqual(len(self.servidor.publicados), 1)
+
+    def test_clase_que_pasa_a_manual_despues_de_aprobar_no_sale(self):
+        self.aprobar()
+        e.recordar_clase(self.datos, "Educativo", publicar="manual")
+        with self.assertRaisesRegex(e.Alto, "mano"):
+            p.publicar(self.datos, self.id, "instagram")
+
+    def test_despues_de_una_red_se_puede_seguir_con_las_demas(self):
+        self.aprobar()
+        p.publicar(self.datos, self.id, "instagram")
+        self.en_postiz(state="PUBLISHED", releaseURL="https://instagram.com/reel/x")
+        p.enlaces(self.datos, self.id)
+        self.aprobar("tiktok", "c-tt")
+        p.publicar(self.datos, self.id, "tiktok")
+        v = e.mover(self.datos, self.id, "Publicado", enlace="https://www.tiktok.com/@yo/video/1")
+        self.assertEqual(v["enlaces"], ["https://instagram.com/reel/x", "https://www.tiktok.com/@yo/video/1"])
+
+    def test_titulo_que_la_red_cortaria_se_rechaza_al_aprobar(self):
+        for red, largo in (("youtube", 101), ("tiktok", 91)):
+            with self.subTest(red), self.assertRaisesRegex(e.Alto, "título"):
+                p.aprobar(self.datos, self.id, self.archivo, red, "c", "t", "x" * largo, "ahora")
+
+    def test_la_marca_de_ia_viaja_a_todas_las_redes(self):
+        base = {"titulo": "t", "directo": True, "con_ia": True}
+        for red in p.REDES:
+            with self.subTest(red):
+                ajustes = p.ajustes({**base, "red": red})
+                self.assertTrue(ajustes.get("made_with_ai") or ajustes.get("video_made_with_ai"))
 
     def test_cuenta_de_otra_red_se_rechaza(self):
         self.aprobar("instagram", "c-tt")
@@ -188,7 +288,7 @@ class Publicar(unittest.TestCase):
         self.aprobar()
         p.publicar(self.datos, self.id, "instagram")
         self.assertEqual(p.enlaces(self.datos, self.id), {"instagram": "pendiente"})
-        self.servidor.publicados = [{"id": "p1", "state": "PUBLISHED", "releaseURL": "https://instagram.com/reel/x"}]
+        self.en_postiz(state="PUBLISHED", releaseURL="https://instagram.com/reel/x")
         self.assertEqual(p.enlaces(self.datos, self.id), {"instagram": "https://instagram.com/reel/x"})
         v = e.video(self.datos, self.id)
         self.assertEqual((v["estado"], v["enlaces"]), ("Publicado", ["https://instagram.com/reel/x"]))
@@ -196,14 +296,17 @@ class Publicar(unittest.TestCase):
     def test_tiktok_en_bandeja_no_cuenta_como_publicado(self):
         self.aprobar("tiktok", "c-tt")
         p.publicar(self.datos, self.id, "tiktok")
-        self.servidor.publicados = [{"id": "p1", "state": "PUBLISHED", "releaseURL": "https://www.tiktok.com/messages"}]
-        self.assertIn("bandeja", p.enlaces(self.datos, self.id)["tiktok"])
+        self.en_postiz(state="PUBLISHED", releaseURL="https://www.tiktok.com/messages")
+        aviso = p.enlaces(self.datos, self.id)["tiktok"]
+        self.assertIn("bandeja", aviso)
+        # TikTok solo recibe el título: la persona necesita el texto para pegarlo.
+        self.assertIn("Texto, con coma", aviso)
         self.assertEqual(e.video(self.datos, self.id)["estado"], "Listo")
 
     def test_error_de_la_red_se_informa(self):
         self.aprobar()
         p.publicar(self.datos, self.id, "instagram")
-        self.servidor.publicados = [{"id": "p1", "state": "ERROR", "error": "token vencido", "releaseURL": None}]
+        self.en_postiz(state="ERROR", error="token vencido")
         self.assertEqual(p.enlaces(self.datos, self.id), {"instagram": "error: token vencido"})
         self.assertEqual(e.video(self.datos, self.id)["estado"], "Listo")
 

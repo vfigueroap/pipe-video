@@ -35,12 +35,13 @@ Postiz vive en un equipo de la persona que quede encendido. Ahí se corre:
 python3 <raíz>/scripts/asistente.py
 ```
 
-Se abre una ventana que la lleva de la mano: revisa el equipo, instala Postiz, crea la app de cada red y pide cada clave en su casilla.
+Se abre una ventana que la lleva de la mano: revisa el equipo, instala Postiz, crea su usuario, publica la dirección, guía la creación de la app de cada red y pide cada clave en su casilla.
 
 - Si tu sesión está en ese equipo o conectada a él, ábrelo tú y quédate disponible.
 - Si estás en la nube sin acceso a ese equipo, entrega las órdenes para clonar el plugin y abrir el asistente.
 - Las claves se escriben solo en la ventana. Si la persona pega una en el chat, dile que la cambie y no la uses.
 - Si algo falla, pide el texto del error. Está en `~/.pipe-video/postiz/avance.txt`.
+- Al terminar, pide que copie `~/.pipe-video/postiz/.env` a un lugar privado. Sin ese archivo se pierde el acceso a la base de datos.
 
 Meta y TikTok pueden tardar en aprobar una app. Mientras tanto se publica a mano, y en TikTok los videos llegan a la bandeja de la app.
 

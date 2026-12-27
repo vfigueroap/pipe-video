@@ -22,11 +22,11 @@ Lee [comun.md](../video/references/comun.md).
 
 1. `python3 <raíz>/scripts/metricas.py pendientes`
 2. Por cada uno: `metricas.py medir <id>`. Si responde con un aviso, haz lo que dice.
-3. Para lo que falta, pide una captura o el CSV de la app y anótalo. Copia solo lo que se lea con claridad:
+3. Para lo que falta, pide una captura o el CSV de la app y anótalo. Copia solo lo que se lea con claridad. Lo que anotes se suma a lo que ya llegó solo:
    ```bash
    python3 <raíz>/scripts/metricas.py anotar <id> --red tiktok --vistas 5200 --tiempo-medio-s 9.4 --completas-pct 21
    ```
-4. `python3 <raíz>/scripts/metricas.py informe` compara cada video con la mediana de la misma cuenta en el mismo día de medición.
+4. `python3 <raíz>/scripts/metricas.py informe` compara cada video con la mediana de su misma cuenta, entre videos con una cantidad parecida de días publicados.
 5. Delega en el [analista](../video/roles/analista.md).
 6. Guarda `aprendizajes-<AAAAMMDDTHHMMSS>.md`: lo que sigue en pie del anterior, lo nuevo con sus videos y lo desmentido. Lo leen `video-ideas` y `video-guion`.
 
@@ -39,6 +39,8 @@ Lee [comun.md](../video/references/comun.md).
 | llamada a la acción | Lo ven y no hacen nada | La petición del cierre |
 | nada | Igual o mejor que su mediana en todo | Repetir la estructura con otro tema |
 | vacío | Faltan datos | Mira `faltan` |
+
+Para juzgar el desarrollo hace falta el porcentaje medio visto. Si la red solo da segundos, el script lo calcula con la duración que guardó al aprobar. En videos subidos a mano, anota `--porcentaje-medio`.
 
 `multiplo` es vistas ÷ mediana de la cuenta. `certeza` dice pista mientras haya menos de 30 videos comparables: dilo así.
 

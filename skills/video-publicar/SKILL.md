@@ -34,7 +34,13 @@ python3 <raíz>/scripts/publicar.py subir <id> --red instagram
 
 Si cambia el archivo, el texto, la red o la hora, el script se niega. Muestra el cambio, pregunta de nuevo y registra otra aprobación. No edites los archivos de estado para saltarte esto.
 
-Si dice que el envío anterior se cortó, revisa en Postiz si salió antes de hacer nada más: repetirlo puede publicar dos veces.
+Apenas termines, sube la memoria a Drive. Antes de enviar, el script busca en Postiz si ya hay una publicación igual y, si la encuentra, no la repite. Si dice que el envío se cortó, espera los minutos que pide y corre `subir` otra vez.
+
+Para cancelar un envío programado o limpiar uno que falló, con el sí de la persona:
+
+```bash
+python3 <raíz>/scripts/publicar.py anular <id> --red instagram
+```
 
 ## 4. Traer el enlace
 
@@ -42,7 +48,9 @@ Si dice que el envío anterior se cortó, revisa en Postiz si salió antes de ha
 python3 <raíz>/scripts/publicar.py enlaces <id>
 ```
 
-Cuando la red confirma, guarda el enlace y pasa el video a Publicado. En TikTok por bandeja, la persona termina en la app antes de 24 horas y te pasa el enlace: `estado.py mover <id> Publicado --enlace <url>`.
+Cuando la red confirma, guarda el enlace y pasa el video a Publicado. Las demás redes se pueden aprobar y subir después.
+
+En TikTok por bandeja la persona termina en la app antes de 24 horas. TikTok solo recibe el título, así que entrégale el texto que muestra el script para que lo pegue. Cuando te pase el enlace: `estado.py mover <id> Publicado --enlace <url>`.
 
 Copia el video a la carpeta de publicados si su clase tiene una.
 

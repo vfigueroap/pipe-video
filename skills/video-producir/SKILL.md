@@ -44,7 +44,8 @@ Delega en el [animador](../video/roles/animador.md).
    export HYPERFRAMES_PYTHON="$(python3 <raíz>/scripts/herramientas.py instalar kokoro)/.venv/bin/python"
    $H tts --text-file voz.txt --voice ef_dora --lang es -o voz.wav
    ```
-4. Sonidos con `earshot`. Estilos en `huashu-design`, `lemo-opuscar`, `claude-animated-shorts` o `video-shotcraft`: lee su `aviso` antes.
+4. Sonidos con `earshot`. Estilos en `huashu-design`, `lemo-opuscar`, `claude-animated-shorts` o `video-shotcraft`: lee su `aviso` antes. Si algo cae, rebota o choca, usa `rapier`. Para que textos y pantallas no se vean genéricos, `anti-slop`.
+   Si el video pide un sistema de producción completo, ofrece `openmontage`; si pide tomas generadas con IA y hay una GPU de 24 GB, `wan2.2`. Son opcionales: pregunta antes.
 5. Corre `$H check --json` y mira cuadros con `$H snapshot`. Aunque diga `ok`, corrige los avisos de textos que se pisan o quedan fuera de la zona segura: en el celular se ven mal.
 6. Exporta y ajusta el volumen de la mezcla, que HyperFrames no toca:
    ```bash

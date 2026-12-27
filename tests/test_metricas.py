@@ -27,6 +27,14 @@ class DePostiz(unittest.TestCase):
         r = [etiqueta("Impressions", 500), etiqueta("Retweets", 3), etiqueta("Quotes", 2), etiqueta("Replies", 4), etiqueta("Bookmarks", 6)]
         self.assertEqual(m.de_postiz(r), {"vistas": 500, "compartidos": 5, "comentarios": 4, "guardados": 6})
 
+    def test_facebook_trae_las_vistas_aunque_solo_mande_reproducciones(self):
+        self.assertEqual(m.de_postiz([etiqueta("Plays", 700), etiqueta("Reactions", 9)]), {"vistas": 700, "likes": 9})
+        self.assertEqual(m.de_postiz([etiqueta("Views", 500), etiqueta("Plays", 700)]), {"vistas": 500})
+
+    def test_respuesta_vacia_no_cuenta_como_medicion(self):
+        with self.assertRaisesRegex(e.Alto, "no entregó"):
+            m.de_postiz([])
+
     def test_publicacion_sin_conectar_se_explica(self):
         with self.assertRaisesRegex(e.Alto, "posts:connect"):
             m.de_postiz({"missing": True})
@@ -101,6 +109,13 @@ class Diagnostico(unittest.TestCase):
         self.assertIsNone(r["fallo"])
         self.assertIn("salto_3s o retencion_3s", r["faltan"])
 
+    def test_segundos_sueltos_no_culpan_al_desarrollo(self):
+        # Un video corto visto entero dura menos segundos que uno largo visto a medias.
+        otras = [{"vistas": 1000, "salto_3s": 40, "tiempo_medio_s": 20, "guardados": 20} for _ in range(30)]
+        r = m.diagnosticar({"vistas": 1000, "salto_3s": 40, "tiempo_medio_s": 9, "guardados": 20}, otras)
+        self.assertIsNone(r["fallo"])
+        self.assertIn("porcentaje_medio", r["faltan"])
+
     def test_sin_historial_no_compara(self):
         r = m.diagnosticar(self.otras(1)[0], self.otras(2))
         self.assertIsNone(r["multiplo"])
@@ -127,6 +142,49 @@ class Registro(unittest.TestCase):
         _, tres, nueve = self.publicado(0), self.publicado(3), self.publicado(9)
         m.anotar(self.datos, nueve, "tiktok", {"vistas": 1})
         self.assertEqual(m.pendientes(self.datos), [{"id": tres, "red": "tiktok", "hito": 3, "enlace": "https://www.tiktok.com/@yo/video/1"}])
+
+    def test_anotar_completa_la_medicion_sin_borrar_lo_automatico(self):
+        id_ = self.publicado(3)
+        m.anotar(self.datos, id_, "tiktok", {"vistas": 5200, "compartidos": 8})
+        m.anotar(self.datos, id_, "tiktok", {"completas_pct": 21})
+        [medicion] = e.video(self.datos, id_)["mediciones"]
+        self.assertEqual((medicion["vistas"], medicion["compartidos"], medicion["completas_pct"]), (5200, 8, 21))
+
+    def test_con_la_duracion_los_segundos_pasan_a_porcentaje(self):
+        id_ = self.publicado(3)
+        v = e.video(self.datos, id_)
+        e.guardar_video(self.datos, id_, {**v, "segundos": 20})
+        self.assertEqual(m.anotar(self.datos, id_, "tiktok", {"tiempo_medio_s": 9})["porcentaje_medio"], 45)
+
+    def test_cada_red_cuenta_los_dias_desde_su_propia_publicacion(self):
+        id_ = self.publicado(8, "https://youtu.be/a1")
+        v = e.video(self.datos, id_)
+        v["enlaces"].append("https://www.tiktok.com/@yo/video/2")
+        v["publicaciones"] = {"tiktok": {"hora": (date.today() - timedelta(days=1)).isoformat() + "T12:00:00Z", "cuenta": "t"}}
+        e.guardar_video(self.datos, id_, v)
+        self.assertEqual({(p["red"], p["hito"]) for p in m.pendientes(self.datos)}, {("youtube", 7), ("tiktok", 1)})
+
+    def test_medir_tarde_no_se_compara_con_los_medidos_a_tiempo(self):
+        for _ in range(3):
+            m.anotar(self.datos, self.publicado(7), "tiktok", {"vistas": 100})
+        tarde = self.publicado(26)
+        m.anotar(self.datos, tarde, "tiktok", {"vistas": 900})
+        [fila] = [f for f in m.informe(self.datos) if f["id"] == tarde]
+        self.assertEqual(fila["comparado_con"], 0)
+
+    def test_no_se_mezclan_dos_cuentas_de_la_misma_red(self):
+        def en_cuenta(cuenta, vistas):
+            id_ = self.publicado(7)
+            v = e.video(self.datos, id_)
+            v["publicaciones"] = {"tiktok": {"hora": (date.today() - timedelta(days=7)).isoformat() + "T12:00:00Z", "cuenta": cuenta}}
+            e.guardar_video(self.datos, id_, v)
+            m.anotar(self.datos, id_, "tiktok", {"vistas": vistas})
+            return id_
+        for _ in range(3):
+            en_cuenta("grande", 100_000)
+        chica = [en_cuenta("chica", 100) for _ in range(4)][-1]
+        [fila] = [f for f in m.informe(self.datos) if f["id"] == chica]
+        self.assertEqual((fila["multiplo"], fila["comparado_con"]), (1.0, 3))
 
     def test_informe_compara_solo_misma_red_y_mismo_hito(self):
         ids = [self.publicado(7) for _ in range(4)]

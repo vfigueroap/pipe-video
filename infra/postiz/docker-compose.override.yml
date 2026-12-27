@@ -12,6 +12,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       DATABASE_URL: postgresql://postiz-user:${POSTGRES_PASSWORD:?}@postiz-postgres:5432/postiz-db-local
       DISABLE_REGISTRATION: ${DISABLE_REGISTRATION:-false}
+      # Postiz pide la sesión para todo ts.net y los navegadores lo rechazan. Así la guarda solo para esta dirección.
+      NOT_SECURED: "true"
       # Sin esto, Postiz guarda en texto plano los permisos de tus redes.
       ENCRYPTION_PROVIDER: local
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}

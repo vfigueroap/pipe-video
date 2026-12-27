@@ -27,6 +27,7 @@ from estado import Alto
 
 PUERTO = 4017  # Fijo: Google exige que la dirección de retorno sea idéntica a la registrada.
 POSTIZ_LOCAL = "http://127.0.0.1:4007"
+ESPERA_TAILSCALE = 25
 PERMISOS = {
     "YT_REFRESH_TOKEN": "https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.readonly",
     "DRIVE_REFRESH_TOKEN": "https://www.googleapis.com/auth/drive",
@@ -72,6 +73,8 @@ def preparar(carpeta, url):
     shutil.copytree(carpeta_oficial(), carpeta, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", ".listo", "*.dev.yaml"))
     shutil.copy(herramientas.RAIZ / "infra/postiz/docker-compose.override.yml", carpeta)
     env = leer_env(carpeta / ".env")
+    if not env.get("POSTGRES_PASSWORD") and salida("docker", "volume", "inspect", "postiz_postgres-volume") is not None:
+        raise Alto(f"Ya hay una base de datos de Postiz, pero falta {carpeta / '.env'}, que tiene su clave. Recupéralo de tu respaldo antes de seguir.")
     escribir_env(carpeta / ".env", {
         "POSTIZ_URL": url,
         "POSTIZ_VERSION": fila("postiz")["version"],
@@ -84,10 +87,38 @@ def preparar(carpeta, url):
 
 def salida(*orden):
     try:
-        r = subprocess.run(orden, capture_output=True, text=True, timeout=20)
+        r = subprocess.run(orden, capture_output=True, encoding="utf-8", errors="replace", timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout.strip() if r.returncode == 0 else None
+
+
+def embudo(*args):
+    """Publica una ruta en internet. La primera vez, Tailscale entrega un enlace para activarlo y se queda esperando."""
+    try:
+        r = subprocess.run(["tailscale", "funnel", "--bg", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=ESPERA_TAILSCALE)
+        texto, codigo = r.stdout, r.returncode
+    except subprocess.TimeoutExpired as espera:
+        texto, codigo = (espera.stdout or b"").decode(errors="replace"), 1
+    except OSError as error:
+        raise Alto(f"No pude ejecutar tailscale: ¿está instalado? ({error})") from error
+    if permiso := re.search(r"https://login\.tailscale\.com/\S+", texto):
+        raise Alto(f"Tailscale pide activar Funnel una vez. Abre {permiso.group()} y vuelve a pulsar el botón.")
+    if codigo:
+        raise Alto(f"Tailscale no pudo publicar la dirección: {texto.strip()[-300:]}")
+
+
+def crear_usuario(correo, clave):
+    """Registra a la persona desde este equipo, antes de que Postiz sea visible en internet."""
+    datos = {"provider": "LOCAL", "email": correo.strip(), "password": clave, "company": "pipe-video"}
+    pedido = urllib.request.Request(f"{POSTIZ_LOCAL}/api/auth/register", data=json.dumps(datos).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=30):
+            pass
+    except urllib.error.HTTPError as error:
+        raise Alto(f"Postiz no creó el usuario: {error.read().decode(errors='replace')[:200]}") from error
+    except OSError as error:
+        raise Alto("Postiz todavía no responde. La primera vez tarda unos minutos en partir: espera y vuelve a intentarlo.") from error
 
 
 def json_de(texto):
@@ -186,7 +217,7 @@ def paginas_legales(carpeta, nombre, correo):
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_text(f'<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
                         f"<title>{titulo}</title><h1>{titulo}</h1>{cuerpo}</html>", encoding="utf-8")
-        herramientas.ejecutar(["tailscale", "funnel", "--bg", "--set-path", f"/{archivo}", str(ruta)])
+        embudo("--set-path", f"/{archivo}", str(ruta))
 
 
 # ---------- Contenido de cada paso ----------
@@ -207,6 +238,7 @@ def pasos(env, equipo):
     url = env.get("POSTIZ_URL", "")
     vuelta = f"{url}/integrations/social/"
     instalado = bool(env.get("JWT_SECRET"))
+    cerrado = env.get("DISABLE_REGISTRATION") == "true"
     api = "https://console.cloud.google.com/apis/library/"
     return [
         {"id": "equipo", "titulo": "Revisar este equipo", "hecho": all(ok for ok, _ in equipo),
@@ -215,12 +247,15 @@ def pasos(env, equipo):
          "cuerpo": "<p>Las redes necesitan una dirección con https para conectarse contigo. Tailscale te da una gratis.</p>",
          "campos": [("POSTIZ_URL", "Dirección", False, url or direccion_tailscale())]},
         {"id": "instalar", "titulo": "Instalar Postiz", "hecho": instalado,
-         "cuerpo": "<p>La descarga es grande y tarda varios minutos. Al terminar, publica la dirección en internet para que las redes puedan entrar.</p>"
-                   "<p>Si ya usas Tailscale Funnel con otra ruta, como <code>/webhook</code>, esa ruta se conserva. Compruébalo después con <code>tailscale funnel status</code>.</p>",
-         "acciones": [("instalar", "Instalar Postiz")] + ([("abrir", "Publicar la dirección en internet")] if instalado else [])},
-        {"id": "usuario", "titulo": "Crear tu usuario", "hecho": env.get("DISABLE_REGISTRATION") == "true",
-         "cuerpo": f"<p>{enlace(POSTIZ_LOCAL, 'Abre Postiz')} y crea tu cuenta. Después cierra el registro, para que nadie más pueda crear una.</p>",
-         "acciones": [("cerrar_registro", "Ya creé mi usuario, cerrar el registro")]},
+         "cuerpo": "<p>La descarga es grande y tarda varios minutos.</p>",
+         "acciones": [("instalar", "Instalar Postiz")]},
+        {"id": "usuario", "titulo": "Crear tu usuario", "hecho": cerrado, "usuario": instalado and not cerrado,
+         "cuerpo": "<p>Elige el correo y la clave para entrar a Postiz. Quedan solo en este equipo, y después nadie más podrá registrarse.</p>",
+         "acciones": [("cerrar_registro", "Ya tengo usuario, cerrar el registro")] if instalado and not cerrado else []},
+        {"id": "abrir", "titulo": "Publicar la dirección", "hecho": env.get("FUNNEL") == "true",
+         "cuerpo": "<p>Hace visible Postiz en internet para que las redes puedan conectarse. Se activa después de cerrar el registro.</p>"
+                   "<p>Si ya usas Tailscale Funnel con otra ruta, como <code>/webhook</code>, compruébala después con <code>tailscale funnel status</code>.</p>",
+         "acciones": [("abrir", "Publicar la dirección")] if cerrado else []},
         {"id": "google", "titulo": "Google: YouTube y Drive", "hecho": bool(env.get("YOUTUBE_CLIENT_SECRET") and env.get("YT_REFRESH_TOKEN")),
          "cuerpo": lista(
              f"{enlace('https://console.cloud.google.com/projectcreate', 'Crea un proyecto')} con el nombre que quieras.",
@@ -263,7 +298,7 @@ def pasos(env, equipo):
          "legal": True},
         {"id": "cuentas", "titulo": "Conectar tus cuentas", "hecho": bool(env.get("POSTIZ_API_KEY")),
          "cuerpo": lista(
-             f"{enlace(url or POSTIZ_LOCAL, 'Abre Postiz')} y agrega un canal por cada red.",
+             f"{enlace(url, 'Abre Postiz')}, entra con tu usuario y agrega un canal por cada red.",
              "En Settings, Developers, Public API, copia la clave y pégala aquí. Te mostraré las cuentas que quedaron conectadas."),
          "campos": [("POSTIZ_API_KEY", "Clave de Postiz", True, "")]},
         {"id": "nube", "titulo": "Conectar la nube", "hecho": False,
@@ -328,12 +363,24 @@ class Servidor(ThreadingHTTPServer):
     def guardar(self, **cambios):
         escribir_env(self.carpeta / ".env", cambios)
 
+    def exigir_libre(self):
+        """Antes de guardar algo que Postiz deba tomar: si no se puede aplicar, no se guarda."""
+        if self.tarea and self.tarea.poll() is None:
+            raise Alto("Todavía estoy aplicando el cambio anterior. Espera a que termine y vuelve a intentarlo.")
+
     def compose(self):
         """Levanta Postiz en segundo plano. El avance queda en un archivo."""
-        if self.tarea and self.tarea.poll() is None:
-            raise Alto("Todavía estoy aplicando el cambio anterior. Espera a que termine.")
+        self.exigir_libre()
         with open(self.carpeta / "avance.txt", "w", encoding="utf-8") as avance:
-            self.tarea = subprocess.Popen(["docker", "compose", "up", "-d"], cwd=self.carpeta, stdout=avance, stderr=subprocess.STDOUT)
+            try:
+                self.tarea = subprocess.Popen(["docker", "compose", "up", "-d"], cwd=self.carpeta, stdout=avance, stderr=subprocess.STDOUT)
+            except OSError as error:
+                raise Alto(f"No pude ejecutar docker: ¿está instalado y abierto? ({error})") from error
+
+    def cerrar_registro(self):
+        self.exigir_libre()
+        self.guardar(DISABLE_REGISTRATION="true")
+        self.compose()
 
 
 def revisar_equipo():
@@ -418,6 +465,7 @@ class Ventana(BaseHTTPRequestHandler):
         for clave, valor in nuevos.items():
             if re.search(r"['\s]", valor):
                 raise Alto(f"El valor de {clave} trae un espacio, un salto de línea o una comilla. Cópialo de nuevo.")
+        s.exigir_libre()
         resultado = comprobar(paso["id"], completo)
         if resultado == "rechazada":
             raise Alto(f"{paso['titulo']} no reconoce esas claves. Cópialas de nuevo.")
@@ -431,16 +479,24 @@ class Ventana(BaseHTTPRequestHandler):
         if accion == "instalar":
             if not s.env.get("POSTIZ_URL"):
                 raise Alto("Primero elige la dirección pública.")
+            s.exigir_libre()
             preparar(s.carpeta, s.env["POSTIZ_URL"])
             s.compose()
             return "Instalando Postiz. Esta página se actualiza sola."
-        if accion == "abrir":
-            herramientas.ejecutar(["tailscale", "funnel", "--bg", "4007"])
-            return "Tu dirección ya está en internet."
+        if accion == "crear_usuario":
+            s.exigir_libre()
+            crear_usuario(campos.get("correo", ""), campos.get("clave", ""))
+            s.cerrar_registro()
+            return "Usuario creado y registro cerrado."
         if accion == "cerrar_registro":
-            s.guardar(DISABLE_REGISTRATION="true")
-            s.compose()
+            s.cerrar_registro()
             return "Registro cerrado."
+        if accion == "abrir":
+            if s.env.get("DISABLE_REGISTRATION") != "true":
+                raise Alto("Primero crea tu usuario y cierra el registro. Si no, cualquiera podría crear una cuenta en tu Postiz.")
+            embudo("4007")
+            s.guardar(FUNNEL="true")
+            return "Tu dirección ya está en internet."
         if accion == "legales":
             paginas_legales(s.carpeta, campos.get("nombre", ""), campos.get("correo", ""))
             return "Páginas publicadas en tu dirección."
@@ -490,6 +546,10 @@ class Ventana(BaseHTTPRequestHandler):
         for numero, p in enumerate(todos, 1):
             marca = f'<input type="hidden" name="marca" value="{s.marca}"><input type="hidden" name="paso" value="{p["id"]}">'
             cuerpo = p["cuerpo"]
+            if p.get("usuario"):
+                cuerpo += (f'<form method="post" action="/hacer">{marca}<label for="correo_postiz">Correo</label><input id="correo_postiz" name="correo" type="email" autocomplete="username">'
+                           '<label for="clave_postiz">Clave</label><input id="clave_postiz" name="clave" type="password" minlength="3" maxlength="64" autocomplete="new-password">'
+                           '<button type="submit" class="principal" name="accion" value="crear_usuario">Crear usuario</button></form>')
             if p.get("legal"):
                 cuerpo += (f'<form method="post" action="/hacer">{marca}<label for="nombre">Tu nombre</label><input id="nombre" name="nombre" autocomplete="name">'
                            f'<label for="correo">Tu correo de contacto (quedará público)</label><input id="correo" name="correo" type="email" autocomplete="email">'

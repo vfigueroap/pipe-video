@@ -11,6 +11,7 @@ import tempfile
 import threading
 import unittest
 import urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -41,14 +42,20 @@ class Ventana(unittest.TestCase):
         falsos = self.base / "bin"
         falsos.mkdir()
         for nombre, salida in (("docker", '{"MemTotal":8589934592}'), ("tailscale", '{"Self":{"DNSName":"hp.red.ts.net."}}')):
-            (falsos / nombre).write_text(f"#!/bin/sh\necho {nombre} \"$@\" >> '{self.ordenes}'\necho '{salida}'\n")
+            (falsos / nombre).write_text(f"""#!/bin/sh
+echo {nombre} "$@" >> '{self.ordenes}'
+[ "$1 $2" = "volume inspect" ] && [ ! -f '{self.base}/hay-volumen' ] && exit 1
+if [ "$1" = "funnel" ] && [ -f '{self.base}/pide-permiso' ]; then echo "To enable, visit: https://login.tailscale.com/f/funnel?node=abc"; exec sleep 30; fi
+echo '{salida}'
+""")
             (falsos / nombre).chmod(0o755)
         oficial = self.base / "oficial"
         oficial.mkdir()
         (oficial / "docker-compose.yaml").write_text("services: {}\n")
         for parche in (mock.patch.dict(os.environ, {"PATH": f"{falsos}:{os.environ['PATH']}"}),
                        mock.patch.object(a, "carpeta_oficial", lambda: oficial),
-                       mock.patch.object(a, "comprobar", lambda red, claves: "sin confirmar")):
+                       mock.patch.object(a, "comprobar", lambda red, claves: "sin confirmar"),
+                       mock.patch.object(a, "ESPERA_TAILSCALE", 1)):
             parche.start()
             self.addCleanup(parche.stop)
         self.carpeta = self.base / "postiz"
@@ -140,17 +147,92 @@ class Ventana(unittest.TestCase):
         for clave in ("JWT_SECRET", "POSTGRES_PASSWORD", "ENCRYPTION_KEY"):
             self.assertGreaterEqual(len(antes[clave]), 32)
 
-    def test_instalar_y_cerrar_el_registro(self):
+    def instalado(self):
         self.entrar()
         self.enviar("/guardar", paso="direccion", POSTIZ_URL="https://hp.red.ts.net/")
         self.enviar("/hacer", accion="instalar")
         self.servidor.tarea.wait(10)
-        self.assertEqual(self.env()["POSTIZ_URL"], "https://hp.red.ts.net")
-        self.assertEqual(self.env().get("DISABLE_REGISTRATION"), "false")
-        self.enviar("/hacer", accion="cerrar_registro")
-        self.servidor.tarea.wait(10)
+
+    def postiz(self, codigo):
+        """Un Postiz local que acepta o rechaza el registro."""
+        recibidos = []
+
+        class Registro(BaseHTTPRequestHandler):
+            def do_POST(self):
+                recibidos.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.send_response(codigo)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *x):
+                pass
+
+        servidor = HTTPServer(("127.0.0.1", 0), Registro)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+        parche = mock.patch.object(a, "POSTIZ_LOCAL", f"http://127.0.0.1:{servidor.server_port}")
+        parche.start()
+        self.addCleanup(parche.stop)
+        return recibidos
+
+    def test_instalar_deja_la_direccion_y_levanta_postiz(self):
+        self.instalado()
+        self.assertEqual((self.env()["POSTIZ_URL"], self.env()["DISABLE_REGISTRATION"]), ("https://hp.red.ts.net", "false"))
+        self.assertIn("docker compose up -d", self.ordenes.read_text())
+
+    def test_crea_el_usuario_y_cierra_el_registro_antes_de_salir_a_internet(self):
+        self.instalado()
+        recibidos = self.postiz(200)
+        self.assertNotIn('value="abrir"', self.pedir("GET", "/")[1])
+        self.assertIn('role="alert"', self.enviar("/hacer", accion="abrir")[1])
+        self.assertNotIn("funnel", self.ordenes.read_text())
+        pagina = self.enviar("/hacer", accion="crear_usuario", correo="yo@example.com", clave="clave-larga")[1]
+        [(ruta, datos)] = recibidos
+        self.assertEqual((ruta, datos["email"], datos["password"], datos["provider"]), ("/api/auth/register", "yo@example.com", "clave-larga", "LOCAL"))
         self.assertEqual(self.env()["DISABLE_REGISTRATION"], "true")
-        self.assertEqual(self.ordenes.read_text().count("docker compose up -d"), 2)
+        self.assertNotIn("clave-larga", pagina + (self.carpeta / ".env").read_text())
+        self.servidor.tarea.wait(10)
+        self.enviar("/hacer", accion="abrir")
+        self.assertIn("tailscale funnel --bg 4007", self.ordenes.read_text())
+
+    def test_si_postiz_rechaza_el_usuario_el_registro_sigue_abierto(self):
+        self.instalado()
+        self.postiz(400)
+        self.assertIn('role="alert"', self.enviar("/hacer", accion="crear_usuario", correo="yo@example.com", clave="clave-larga")[1])
+        self.assertEqual(self.env()["DISABLE_REGISTRATION"], "false")
+
+    def test_no_guarda_claves_que_no_alcanzaria_a_aplicar(self):
+        self.instalado()
+        self.servidor.tarea = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(self.servidor.tarea.wait)
+        self.addCleanup(self.servidor.tarea.kill)
+        self.assertIn('role="alert"', self.enviar("/guardar", paso="x", X_CLIENT_ID="1", X_CLIENT_SECRET="2")[1])
+        self.assertNotIn("X_CLIENT_ID", self.env())
+        self.enviar("/hacer", accion="cerrar_registro")
+        self.assertEqual(self.env()["DISABLE_REGISTRATION"], "false")
+
+    def test_si_falta_un_programa_lo_dice(self):
+        self.entrar()
+        self.enviar("/guardar", paso="direccion", POSTIZ_URL="https://hp.red.ts.net")
+        with mock.patch.dict(os.environ, {"PATH": str(self.base)}):
+            codigo, pagina, _ = self.enviar("/hacer", accion="instalar")
+        self.assertEqual(codigo, 200)
+        self.assertRegex(pagina, r'role="alert">[^<]*docker')
+
+    def test_si_tailscale_pide_permiso_muestra_el_enlace(self):
+        self.instalado()
+        a.escribir_env(self.carpeta / ".env", {"DISABLE_REGISTRATION": "true"})
+        (self.base / "pide-permiso").touch()
+        self.assertIn("https://login.tailscale.com/f/funnel?node=abc", self.enviar("/hacer", accion="abrir")[1])
+        self.assertNotEqual(self.env().get("FUNNEL"), "true")
+
+    def test_no_inventa_claves_nuevas_si_ya_hay_una_base_de_datos(self):
+        (self.base / "hay-volumen").touch()
+        with self.assertRaisesRegex(a.Alto, "respaldo"):
+            a.preparar(self.carpeta, "https://hp.red.ts.net")
+        self.assertEqual(self.env(), {})
 
     def test_direccion_sin_https_se_rechaza(self):
         self.entrar()
@@ -169,7 +251,8 @@ class Ventana(unittest.TestCase):
 @unittest.skipUnless(DOCKER_REAL, "necesita docker compose")
 class ComposeReal(unittest.TestCase):
     def test_queda_fijo_privado_y_sin_claves_de_fabrica(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        # Sin mirar los volúmenes de este equipo, donde puede haber un Postiz de verdad.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(a, "salida", lambda *orden: None):
             carpeta = Path(tmp) / "postiz"
             a.preparar(carpeta, "https://hp.red.ts.net")
             r = subprocess.run([DOCKER_REAL, "compose", "config", "--format", "json"], cwd=carpeta, capture_output=True, text=True)
@@ -183,6 +266,7 @@ class ComposeReal(unittest.TestCase):
             self.assertEqual(servicios["postiz-postgres"]["environment"]["POSTGRES_PASSWORD"], clave)
             self.assertNotRegex(r.stdout, r"postiz-password|just type random")
             self.assertEqual(postiz["environment"]["ENCRYPTION_PROVIDER"], "local")
+            self.assertEqual(postiz["environment"]["NOT_SECURED"], "true")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,10 @@ import time
 import unicodedata
 from pathlib import Path
 
+for salida in (sys.stdout, sys.stderr):
+    if hasattr(salida, "reconfigure"):
+        salida.reconfigure(encoding="utf-8")  # En Windows, un emoji rompe la salida por defecto.
+
 DATOS = Path(os.environ.get("PIPE_VIDEO_DATOS", Path.home() / "pipe-video"))
 ETAPAS = ("grabaciones", "editados", "publicados", "recursos")
 APUNTES = ("hook", "prueba", "referencia", "archivo", "notion")
@@ -26,7 +30,7 @@ PASOS = {
     "Edición": ("En revisión", "Archivado"),
     "En revisión": ("Listo", "Edición", "Archivado"),
     "Listo": ("Publicado", "Edición", "Archivado"),
-    "Publicado": (),
+    "Publicado": ("Publicado",),  # Para sumar el enlace de otra red.
     "Archivado": ("Idea",),
 }
 
@@ -129,13 +133,19 @@ def mover(datos, id_, destino, enlace=None):
         raise Alto(f"De {v['estado']} no se pasa a {destino}. Opciones: {', '.join(PASOS[v['estado']]) or 'ninguna'}.")
     if v["estado"] == "Con guion" and destino == "Edición" and v["ruta"] != "animado":
         raise Alto("Este video se graba: antes de Edición va Para grabar y Rodaje.")
-    if destino == "Publicado" and not (enlace or v["enlaces"]):
-        raise Alto("Falta el enlace de la publicación.")
-    if enlace:
-        v["enlaces"].append(enlace)
-    v["estado"] = destino
     if destino == "Publicado":
-        v["publicado"] = time.strftime("%Y-%m-%d")
+        if not enlace:
+            raise Alto("Falta el enlace de la publicación.")
+        if enlace not in v["enlaces"]:
+            v["enlaces"].append(enlace)
+        v.setdefault("publicado", time.strftime("%Y-%m-%d"))
+    elif v["estado"] == "Listo":
+        envios = v.get("publicaciones", {})
+        programadas = [red for red, r in envios.items() if r.get("envio")]
+        if programadas:
+            raise Alto(f"Ya se envió a {', '.join(programadas)}. Primero hay que anular ese envío con publicar.py anular.")
+        envios.clear()  # Un video que vuelve atrás pierde su aprobación.
+    v["estado"] = destino
     guardar_video(datos, id_, v)
     return v
 
