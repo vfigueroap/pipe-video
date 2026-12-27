@@ -123,9 +123,9 @@ Los repos se instalan aparte y conservan su licencia. pipe-video no copia su có
 
 ## Qué está probado
 
-**Sí:** instalar las herramientas en la nube, buscar en YouTube y TikTok, transcribir en español, editar una toma con pausas, animar con voz, y revisar. Con un Postiz real y cuentas ficticias: entrar con la dirección de Tailscale, programar en las cinco redes, no repetir un envío y anularlo.
+**Sí:** instalar las herramientas en la nube, buscar en YouTube y TikTok, transcribir en español, editar una toma con pausas, animar con voz, y revisar. Con un Postiz real y cuentas ficticias: entrar con la dirección de Tailscale, programar en las cinco redes, con portada y a dos cuentas de Instagram, no repetir un envío y anularlo.
 
-**Falta:** publicar en redes reales, mover videos grandes con un permiso real de Drive, el asistente con Docker en Windows y Mac, la aprobación de las apps de Meta y TikTok, leer estadísticas reales, y la nube de Codex y Cursor.
+**Falta:** publicar en redes reales, mover videos grandes con un permiso real de Drive, instalar Postiz desde el asistente en Windows y Mac, la aprobación de las apps de Meta y TikTok, leer estadísticas reales, y la nube de Codex y Cursor.
 
 ## Desarrollo
 

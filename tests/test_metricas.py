@@ -199,6 +199,8 @@ class Registro(unittest.TestCase):
         self.assertEqual(m.dias(v, TIKTOK), 0)
         v["publicaciones"]["t"]["hora"] = self.hora(hours=25)
         self.assertEqual(m.dias(v, TIKTOK), 1)
+        v["publicaciones"]["t"]["hora"] = self.hora(minutes=-2)  # Recién aprobado para "ahora".
+        self.assertEqual(m.dias(v, TIKTOK), 0)
 
     def test_medir_no_toca_las_aprobaciones(self):
         id_ = self.publicado(3)

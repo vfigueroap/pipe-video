@@ -95,7 +95,7 @@ def dias(v, enlace):
     """Cada publicación cuenta desde su propia hora."""
     hora = publicacion(v, enlace).get("hora")
     if hora:
-        return (datetime.now(timezone.utc) - datetime.fromisoformat(hora)).days
+        return max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(hora)).days)
     return (date.today() - date.fromisoformat(v["publicado"])).days
 
 
