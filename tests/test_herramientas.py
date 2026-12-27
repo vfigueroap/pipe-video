@@ -114,6 +114,20 @@ class Actualizar(unittest.TestCase):
         self.assertEqual(self.registro.read_bytes(), antes)
         self.assertEqual(json.loads((self.raiz / "plugin.json").read_text())["version"], "0.1.9")
 
+    def test_una_instalacion_que_no_funciona_no_queda_como_lista(self):
+        commit = self.publicar("v1.1.0", "raise SystemExit('roto')", "MIT")
+        rota = {**self.fila(), "version": "v1.1.0", "commit": commit}
+        for _ in range(2):
+            with self.assertRaisesRegex(h.Alto, "roto"):
+                h.instalar(rota, self.casa)
+
+    def test_la_licencia_se_compara_antes_de_ejecutar_nada(self):
+        rastro = self.origen.parent / "se-ejecuto"
+        self.publicar("v2.0.0", f"open({str(rastro)!r}, 'w')", "AGPL")
+        with self.assertRaisesRegex(h.Alto, "licencia"):
+            h.aplicar("demo", self.raiz, self.casa)
+        self.assertFalse(rastro.exists())
+
     def test_licencia_distinta_se_detiene_hasta_aceptarla(self):
         self.publicar("v2.0.0", "print('nuevo')", "AGPL")
         with self.assertRaisesRegex(h.Alto, "licencia"):

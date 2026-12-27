@@ -84,7 +84,12 @@ echo '{salida}'
         return self.pedir("GET", "/")[1]
 
     def enviar(self, ruta, **campos):
-        return self.pedir("POST", ruta, {"marca": self.servidor.marca, **campos})
+        return self.seguir(self.pedir("POST", ruta, {"marca": self.servidor.marca, **campos}))
+
+    def seguir(self, respuesta):
+        """Como el navegador: tras una acción, el asistente manda de vuelta a la página."""
+        self.assertEqual((respuesta[0], respuesta[2]["Location"]), (303, "/"))
+        return self.pedir("GET", "/")
 
     def env(self):
         return a.leer_env(self.carpeta / ".env")
@@ -138,6 +143,29 @@ echo '{salida}'
         pagina = self.enviar("/guardar", paso="meta", FACEBOOK_APP_ID="1", FACEBOOK_APP_SECRET="")[1]
         [abierto] = re.findall(r"<details open>.*?<h2>\d+\. (.*?)</h2>", pagina, re.S)
         self.assertIn("Meta", abierto)
+
+    def test_recargar_no_repite_el_aviso_ni_la_accion(self):
+        self.entrar()
+        self.assertIn('role="status"', self.enviar("/guardar", paso="direccion", POSTIZ_URL="https://hp.red.ts.net")[1])
+        self.assertNotIn('role="status"', self.pedir("GET", "/")[1])
+
+    def test_guardar_dos_veces_a_la_vez_no_falla(self):
+        self.entrar()
+        codigos = []
+        hilos = [threading.Thread(target=lambda i=i: codigos.append(self.pedir("POST", "/guardar", {"marca": self.servidor.marca, "paso": "x", "X_CLIENT_ID": f"id{i}", "X_CLIENT_SECRET": "s"})[0])) for i in range(12)]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        self.assertEqual(codigos, [303] * 12)
+        self.assertRegex(self.env()["X_CLIENT_ID"], r"^id\d+$")
+
+    def test_google_no_esta_listo_sin_los_dos_permisos(self):
+        a.escribir_env(self.carpeta / ".env", {"YOUTUBE_CLIENT_ID": "1", "YOUTUBE_CLIENT_SECRET": "2", "YT_REFRESH_TOKEN": "3"})
+        hecho = lambda: next(p["hecho"] for p in a.pasos(self.env(), []) if p["id"] == "google")
+        self.assertFalse(hecho())
+        a.escribir_env(self.carpeta / ".env", {"DRIVE_REFRESH_TOKEN": "4"})
+        self.assertTrue(hecho())
 
     def test_reinstalar_conserva_las_claves_de_la_base_de_datos(self):
         a.preparar(self.carpeta, "https://hp.red.ts.net")
@@ -245,7 +273,7 @@ echo '{salida}'
 
     def test_la_vuelta_de_google_exige_el_pedido_que_hizo_el_asistente(self):
         self.entrar()
-        self.assertIn("role=\"alert\"", self.pedir("GET", "/google?code=x&state=inventado")[1])
+        self.assertIn("role=\"alert\"", self.seguir(self.pedir("GET", "/google?code=x&state=inventado"))[1])
 
 
 @unittest.skipUnless(DOCKER_REAL, "necesita docker compose")

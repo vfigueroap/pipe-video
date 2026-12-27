@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import urllib.request
@@ -96,20 +97,32 @@ def python_de(destino):
     return str(entorno / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
 
 
+def borrar(carpeta):
+    def forzar(accion, ruta, _):
+        os.chmod(ruta, stat.S_IWRITE)  # En Windows, git deja archivos de solo lectura.
+        accion(ruta)
+
+    if carpeta.exists():
+        shutil.rmtree(carpeta, onexc=forzar)
+
+
 def instalar(fila, casa=CASA):
-    """Deja la versión fija en su propia carpeta y devuelve la ruta."""
+    """Deja la versión fija en su propia carpeta y devuelve la ruta. Queda lista solo si pasa su prueba."""
     if fila["fuente"] == "sistema":
         raise Alto(f"{fila['id']} se instala con el sistema: {fila['instalar']}")
     destino = Path(casa) / "herramientas" / fila["id"] / fila["version"]
     listo = destino / ".listo"
     if listo.exists():
         return destino
-    shutil.rmtree(destino, ignore_errors=True)
+    borrar(destino)
     destino.mkdir(parents=True)
     if fila["fuente"] == "git":
         ejecutar(["git", "init", "-q"], destino)
         ejecutar(["git", "fetch", "-q", "--depth", "1", fila["repo"], fila["commit"]], destino)
         ejecutar(["git", "checkout", "-q", "FETCH_HEAD"], destino)
+        # Antes de ejecutar nada del repo.
+        if "licencia_sha256" in fila and fila["licencia_sha256"] != huella_licencia(destino):
+            raise Alto(f"Cambió la licencia de {fila['id']}. Léela en {destino} antes de aceptar con --acepto-licencia.")
     elif fila["fuente"] == "npm":
         ejecutar([shutil.which("npm") or "npm", "install", "--silent", "--prefix", str(destino), f"{fila['paquete']}@{fila['version']}"])
     paquetes = list(fila.get("pip", []))
@@ -118,13 +131,10 @@ def instalar(fila, casa=CASA):
     if paquetes:
         ejecutar([sys.executable, "-m", "venv", str(destino / ".venv")])
         ejecutar([python_de(destino), "-m", "pip", "install", "-q", "--disable-pip-version-check", *paquetes], destino)
-    listo.touch()
-    return destino
-
-
-def probar(fila, destino):
     if fila.get("prueba"):
         ejecutar([a.replace("{python}", python_de(destino)) for a in fila["prueba"]], destino)
+    listo.touch()
+    return destino
 
 
 def aplicar(id_, raiz=RAIZ, casa=CASA, acepto_licencia=False):
@@ -135,12 +145,13 @@ def aplicar(id_, raiz=RAIZ, casa=CASA, acepto_licencia=False):
     nueva = {**fila, **ultima(fila)}
     if nueva == fila:
         return None
+    if fila["fuente"] == "git":
+        nueva.setdefault("licencia_sha256", None)  # Un repo recién agregado también exige aceptarla.
+        if acepto_licencia:
+            del nueva["licencia_sha256"]
     destino = instalar(nueva, casa)
     if fila["fuente"] == "git":
         nueva["licencia_sha256"] = huella_licencia(destino)
-        if nueva["licencia_sha256"] != fila.get("licencia_sha256") and not acepto_licencia:
-            raise Alto(f"Cambió la licencia de {id_}. Léela en {destino} antes de aceptar con --acepto-licencia.")
-    probar(nueva, destino)
     fila.update(nueva)
     escribir(raiz / "herramientas.json", registro)
     version = subir_version(raiz)
@@ -174,6 +185,8 @@ def main():
     sub.add_parser("listar", help="muestra cada repo, su dirección y su versión fija")
     i = sub.add_parser("instalar", help="instala la versión fija e imprime dónde quedó")
     i.add_argument("id")
+    y = sub.add_parser("python", help="imprime el Python propio de una herramienta")
+    y.add_argument("id")
     sub.add_parser("buscar", help="busca versiones nuevas sin cambiar nada")
     a = sub.add_parser("aplicar", help="instala, prueba y fija la última versión")
     a.add_argument("id")
@@ -184,10 +197,9 @@ def main():
         for f in filas:
             print(f"{f['id']:<24}{f['uso']:<10}{f.get('version', 'sistema'):<14}{f['licencia']:<16}{f['repo']}")
     elif args.orden == "instalar":
-        fila = buscar_fila({"herramientas": filas}, args.id)
-        destino = instalar(fila)
-        probar(fila, destino)
-        print(destino)
+        print(instalar(buscar_fila({"herramientas": filas}, args.id)))
+    elif args.orden == "python":
+        print(python_de(instalar(buscar_fila({"herramientas": filas}, args.id))))
     elif args.orden == "buscar":
         with ThreadPoolExecutor(8) as hilos:
             print(json.dumps([n for n in hilos.map(novedad, filas) if n], indent=2, ensure_ascii=False))

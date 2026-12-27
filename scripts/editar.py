@@ -9,7 +9,7 @@ from pathlib import Path
 
 import herramientas
 from estado import Alto
-from revisar import correr, datos
+from revisar import correr, cuadro, datos
 
 
 def a_palabras(whisper):
@@ -58,27 +58,49 @@ def transcribir(video, edicion, idioma="es", modelo="small"):
     return salida
 
 
+def exigir_otra_ruta(origen, salida):
+    if Path(origen).resolve() == Path(salida).resolve():
+        raise Alto("Eso escribiría sobre el original. Elige otro nombre para la salida.")
+
+
 def vertical(origen, salida, centro=0.5):
-    """Recorta a 1080x1920. `centro` es dónde está la persona: 0 es el borde izquierdo y 1 el derecho."""
-    d = datos(origen)
-    if (d["ancho"], d["alto"]) == (1080, 1920):
-        return Path(origen)
+    """Deja la toma en 1080x1920 y sin giro pendiente. `centro` es dónde está la persona: 0 es el borde izquierdo y 1 el derecho."""
+    exigir_otra_ruta(origen, salida)
     recorte = rf"crop=1080:1920:max(0\,min(iw*{centro}-540\,iw-1080)):(ih-1920)/2"
     correr(["ffmpeg", "-v", "error", "-y", "-i", str(origen),
             "-vf", f"scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,{recorte},setsar=1",
-            "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "copy", str(salida)])
+            "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", str(salida)])
     return Path(salida)
 
 
 def volumen(origen, salida):
     """Lleva la mezcla completa a -14 LUFS en dos pasadas: medir y ajustar."""
+    exigir_otra_ruta(origen, salida)
+    if not datos(origen)["audio"]:
+        raise Alto(f"{origen} no tiene sonido.")
     objetivo = "loudnorm=I=-14:TP=-1.5:LRA=11"
     log = correr(["ffmpeg", "-hide_banner", "-nostats", "-i", str(origen), "-vn", "-af", f"{objetivo}:print_format=json", "-f", "null", "-"]).stderr
     m = json.loads(log[log.rindex("{"):log.rindex("}") + 1])
+    if m["input_i"] == "-inf":
+        raise Alto(f"{origen} no tiene sonido: su audio está en silencio.")
     medido = ":".join(f"measured_{k}={m[f'input_{v}']}" for k, v in (("I", "i"), ("TP", "tp"), ("LRA", "lra"), ("thresh", "thresh")))
     correr(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-af", f"{objetivo}:{medido}:offset={m['target_offset']}:linear=true", "-movflags", "+faststart", str(salida)])
     return Path(salida)
+
+
+def portadas(video, carpeta):
+    """Propone el cuadro más representativo de cada tercio del video."""
+    carpeta = Path(carpeta)
+    carpeta.mkdir(parents=True, exist_ok=True)
+    tercio = datos(video)["segundos"] / 3
+    propuestas = []
+    for n in range(3):
+        log = correr(["ffmpeg", "-hide_banner", "-nostats", "-ss", str(n * tercio), "-t", str(tercio), "-i", str(video),
+                      "-vf", "scale=270:-2,thumbnail=100,showinfo", "-frames:v", "1", "-an", "-f", "null", "-"]).stderr
+        segundo = round(n * tercio + float(re.search(r"pts_time:([\d.]+)", log).group(1)), 2)
+        propuestas.append({"segundo": segundo, "imagen": str(cuadro(video, segundo, carpeta / f"portada-{n + 1}.jpg"))})
+    return propuestas
 
 
 def main():
@@ -91,6 +113,9 @@ def main():
     n = sub.add_parser("volumen", help="deja el audio a -14 LUFS sin tocar la imagen")
     n.add_argument("origen", type=Path)
     n.add_argument("salida", type=Path)
+    c = sub.add_parser("portadas", help="propone 3 cuadros para la portada")
+    c.add_argument("video", type=Path)
+    c.add_argument("carpeta", type=Path)
     t = sub.add_parser("transcribir")
     t.add_argument("video", type=Path)
     t.add_argument("--edicion", type=Path, help="carpeta edit de video-use (por defecto, junto al video)")
@@ -101,6 +126,8 @@ def main():
         print(vertical(a.origen, a.salida, a.centro))
     elif a.orden == "volumen":
         print(volumen(a.origen, a.salida))
+    elif a.orden == "portadas":
+        print(json.dumps(portadas(a.video, a.carpeta), indent=2, ensure_ascii=False))
     else:
         print(transcribir(a.video, a.edicion or a.video.parent / "edit", a.idioma, a.modelo))
 

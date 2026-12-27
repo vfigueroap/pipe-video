@@ -9,12 +9,12 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import estado
-from estado import Alto
-from publicar import REDES, postiz
+from estado import Alto, publicacion, red_de
+from publicar import postiz
 
 HITOS = (1, 3, 7, 28)
 MINIMO = 3  # Con menos videos no hay mediana que sirva.
@@ -24,7 +24,7 @@ INFORMES = "https://youtubeanalytics.googleapis.com/v2/reports"
 ETIQUETAS = {
     "Views": "vistas", "Impressions": "vistas", "Reach": "alcance", "Likes": "likes", "Reactions": "likes",
     "Comments": "comentarios", "Replies": "comentarios", "Shares": "compartidos", "Retweets": "compartidos", "Quotes": "compartidos",
-    "Saves": "guardados", "Bookmarks": "guardados", "Average Seconds Watched": "tiempo_medio_s", "Skip Rate": "salto_3s",
+    "Saves": "guardados", "Bookmarks": "guardados", "Reposts": "compartidos", "Follows": "seguidores", "Average Seconds Watched": "tiempo_medio_s", "Skip Rate": "salto_3s",
 }
 CAMPOS = ("vistas", "alcance", "likes", "comentarios", "compartidos", "guardados", "seguidores", "tiempo_medio_s",
           "porcentaje_medio", "retencion_3s", "salto_3s", "completas_pct")
@@ -84,47 +84,50 @@ def de_youtube(id_video):
         raise Alto("YouTube todavía no tiene datos de este video. Suele tardar unos días.")
     datos = dict(zip(campos.values(), filas[0]))
     curva = informe(metrics="audienceWatchRatio", dimensions="elapsedVideoTimeRatio")
-    if curva and datos["porcentaje_medio"]:
+    if curva and datos["porcentaje_medio"] and datos["tiempo_medio_s"]:
         segundos = datos["tiempo_medio_s"] / (datos["porcentaje_medio"] / 100)
         en_3s = min(curva, key=lambda p: abs(p[0] - 3 / segundos))
         datos |= {"retencion_3s": round(en_3s[1] * 100, 1), "completas_pct": round(curva[-1][1] * 100, 1), "curva": curva}
     return datos
 
 
-def red_de(enlace):
-    dominios = {"youtu": "youtube", "tiktok.": "tiktok", "instagram.": "instagram", "facebook.": "facebook", "fb.": "facebook", "x.com": "x", "twitter.": "x"}
-    dominio = urllib.parse.urlsplit(enlace).netloc
-    return next((red for parte, red in dominios.items() if parte in dominio), None)
+def dias(v, enlace):
+    """Cada publicación cuenta desde su propia hora."""
+    hora = publicacion(v, enlace).get("hora")
+    if hora:
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(hora)).days
+    return (date.today() - date.fromisoformat(v["publicado"])).days
 
 
-def dias(v, red):
-    """Cada red cuenta desde su propia publicación."""
-    hora = v.get("publicaciones", {}).get(red, {}).get("hora", v["publicado"])
-    return (date.today() - date.fromisoformat(hora[:10])).days
+def hito(v, enlace):
+    return max((h for h in HITOS if h <= dias(v, enlace)), default=0)
 
 
-def hito(v, red):
-    return max((h for h in HITOS if h <= dias(v, red)), default=0)
-
-
-def grupo(v, red):
+def grupo(v, enlace):
     """Con qué videos se compara: los de la misma cuenta, o los de la misma clase si se subió a mano."""
-    return red, v.get("publicaciones", {}).get(red, {}).get("cuenta", v["clase"])
+    return red_de(enlace), publicacion(v, enlace).get("cuenta", v["clase"])
 
 
-def anotar(datos, id_, red, valores):
+def mediciones(datos, id_):
+    """Viven en su propio archivo: medir nunca debe pisar una aprobación o un envío hechos en otra sesión."""
+    return estado.leer(estado.dir_video(datos, id_), "mediciones") or []
+
+
+def anotar(datos, id_, enlace, valores):
     v = estado.video(datos, id_)
     if v["estado"] != "Publicado":
         raise Alto(f"El video {id_} todavía no está publicado.")
+    if enlace not in v["enlaces"]:
+        raise Alto(f"Ese enlace no es de este video. Los suyos son: {', '.join(v['enlaces'])}.")
     if "tiempo_medio_s" in valores and "porcentaje_medio" not in valores and v.get("segundos"):
         valores = {**valores, "porcentaje_medio": round(valores["tiempo_medio_s"] / v["segundos"] * 100, 1)}
-    mediciones = v.setdefault("mediciones", [])
-    medicion = next((x for x in mediciones if (x["red"], x["hito"]) == (red, hito(v, red))), None)
+    todas = mediciones(datos, id_)
+    medicion = next((x for x in todas if (x["enlace"], x["hito"]) == (enlace, hito(v, enlace))), None)
     if medicion is None:
-        medicion = {"red": red, "hito": hito(v, red)}
-        mediciones.append(medicion)
-    medicion.update(dia=dias(v, red), fecha=date.today().isoformat(), **valores)
-    estado.guardar_video(datos, id_, v)
+        medicion = {"enlace": enlace, "red": red_de(enlace), "hito": hito(v, enlace)}
+        todas.append(medicion)
+    medicion.update(dia=dias(v, enlace), fecha=date.today().isoformat(), **valores)
+    estado.guardar(estado.dir_video(datos, id_), "mediciones", todas)
     return medicion
 
 
@@ -132,35 +135,28 @@ def medir(datos, id_):
     v = estado.video(datos, id_)
     salida = {}
     for enlace in v["enlaces"]:
-        red = red_de(enlace)
         try:
-            if red == "youtube":
+            if red_de(enlace) == "youtube":
                 valores = de_youtube(id_youtube(enlace))
-            elif post := v.get("publicaciones", {}).get(red, {}).get("post"):
+            elif post := publicacion(v, enlace).get("post"):
                 valores = de_postiz(postiz("analytics:post", post, "-d", "30"))
             else:
                 raise Alto("Lo subiste a mano: pide a la persona una captura o el CSV de sus estadísticas.")
-            salida[red or enlace] = anotar(datos, id_, red, valores)
+            salida[enlace] = anotar(datos, id_, enlace, valores)
         except Alto as alto:
-            salida[red or enlace] = {"aviso": str(alto)}
+            salida[enlace] = {"aviso": str(alto)}
     return salida
-
-
-def videos(datos):
-    carpeta = Path(datos) / "videos"
-    return [estado.leer(d, "video") for d in sorted(carpeta.glob("*/"))] if carpeta.exists() else []
 
 
 def pendientes(datos):
     salida = []
-    for v in videos(datos):
+    for v in estado.videos(datos):
         if v["estado"] != "Publicado":
             continue
-        medidas = {(x["red"], x["hito"]) for x in v.get("mediciones", [])}
+        medidas = {(x["enlace"], x["hito"]) for x in mediciones(datos, v["id"])}
         for enlace in v["enlaces"]:
-            red = red_de(enlace)
-            if hito(v, red) and (red, hito(v, red)) not in medidas:
-                salida.append({"id": v["id"], "red": red, "hito": hito(v, red), "enlace": enlace})
+            if hito(v, enlace) and (enlace, hito(v, enlace)) not in medidas:
+                salida.append({"id": v["id"], "red": red_de(enlace), "hito": hito(v, enlace), "enlace": enlace})
     return salida
 
 
@@ -200,26 +196,26 @@ def diagnosticar(medicion, otras):
     bajo = lambda campo: peor.get(campo, lambda x, m: x < m * (1 - MARGEN))(medicion[campo], mediana(campo))
     if inicio and bajo(inicio):
         r["fallo"] = "hook"
-    elif inicio and medio and bajo(medio):
-        r["fallo"] = "desarrollo"
-    elif inicio and medio and accion is not None:
+    elif medio and bajo(medio):
+        r["fallo"] = "desarrollo" if inicio else "hook o desarrollo"
+    elif medio and accion is not None:
         r["fallo"] = "llamada a la acción" if accion < statistics.median(propias) * (1 - MARGEN) else "nada"
     return r
 
 
 def informe(datos):
-    todos = videos(datos)
+    todos = [(v, mediciones(datos, v["id"])) for v in estado.videos(datos)]
     filas = []
-    for v in todos:
-        for x in v.get("mediciones", []):
+    for v, propias in todos:
+        for x in propias:
             otras = []
-            for otro in todos:
+            for otro, ajenas in todos:
                 # Un video de 26 días no se compara con uno de 7: solo edades parecidas.
-                cerca = [y for y in otro.get("mediciones", []) if grupo(otro, y["red"]) == grupo(v, x["red"]) and abs(y["dia"] - x["dia"]) <= max(1, x["dia"] / 4)]
+                cerca = [y for y in ajenas if grupo(otro, y["enlace"]) == grupo(v, x["enlace"]) and abs(y["dia"] - x["dia"]) <= max(1, x["dia"] / 4)]
                 if otro["id"] != v["id"] and cerca:
                     otras.append(min(cerca, key=lambda y: abs(y["dia"] - x["dia"])))
             filas.append({"id": v["id"], "titulo": v["titulo"], "clase": v["clase"], "hook": v.get("hook"), "prueba": v.get("prueba"),
-                          "red": x["red"], "dia": x["dia"], **{c: x[c] for c in CAMPOS if c in x}, **diagnosticar(x, otras)})
+                          "red": x["red"], "enlace": x["enlace"], "dia": x["dia"], **{c: x[c] for c in CAMPOS if c in x}, **diagnosticar(x, otras)})
     return sorted(filas, key=lambda f: f["multiplo"] or 0, reverse=True)
 
 
@@ -232,7 +228,7 @@ def main():
     x.add_argument("id")
     n = sub.add_parser("anotar", help="guarda lo que la persona mostró en una captura o CSV")
     n.add_argument("id")
-    n.add_argument("--red", choices=REDES, required=True)
+    n.add_argument("--enlace", required=True, help="el que muestra la orden pendientes")
     for campo in CAMPOS:
         n.add_argument(f"--{campo.replace('_', '-')}", type=float)
     sub.add_parser("informe", help="compara cada video con la mediana de su cuenta")
@@ -245,7 +241,7 @@ def main():
         valores = {c: getattr(a, c) for c in CAMPOS if getattr(a, c) is not None}
         if not valores:
             raise Alto("Falta al menos un dato.")
-        salida = anotar(a.datos, a.id, a.red, valores)
+        salida = anotar(a.datos, a.id, a.enlace, valores)
     else:
         salida = informe(a.datos)
     print(json.dumps(salida, indent=2, ensure_ascii=False))

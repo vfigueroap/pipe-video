@@ -83,6 +83,38 @@ class Recorrido(ConDatos):
         e.mover(self.datos, v, "Publicado", enlace="https://youtu.be/x")
         self.assertEqual(e.video(self.datos, v)["enlaces"], ["https://youtu.be/x"])
 
+    def test_cuenta_las_vueltas_de_revision_entre_sesiones(self):
+        v = self.nuevo("animado")
+        for paso in ("Con guion", "Edición", "En revisión", "Edición", "En revisión", "Edición"):
+            e.mover(self.datos, v, paso)
+        self.assertEqual(e.video(self.datos, v)["vueltas"], 2)
+        e.mover(self.datos, v, "En revisión")
+        self.assertNotIn("vueltas", e.mover(self.datos, v, "Listo"))
+
+    def test_enlace_de_una_red_desconocida_se_rechaza(self):
+        v = self.nuevo("animado")
+        for paso in ("Con guion", "Edición", "En revisión", "Listo"):
+            e.mover(self.datos, v, paso)
+        for malo in ("https://www.dropbox.com/s/x", "https://wix.com/a", "sin sentido"):
+            with self.subTest(malo), self.assertRaisesRegex(e.Alto, "red"):
+                e.mover(self.datos, v, "Publicado", enlace=malo)
+
+    def test_carpeta_a_medio_sincronizar_no_rompe_la_lista(self):
+        v = self.nuevo("animado")
+        (self.datos / "videos" / "incompleto").mkdir()
+        self.assertEqual([x["id"] for x in e.videos(self.datos)], [v])
+
+
+class Redes(unittest.TestCase):
+    def test_reconoce_la_red_por_el_dominio_exacto(self):
+        casos = {"https://WWW.TikTok.com/@a/video/1": "tiktok", "https://vm.tiktok.com/x": "tiktok", "https://youtu.be/a": "youtube",
+                 "https://m.youtube.com/shorts/a": "youtube", "https://www.instagram.com/reel/a": "instagram", "https://fb.watch/a": "facebook",
+                 "https://x.com/a/status/1": "x", "https://twitter.com/a/status/1": "x", "https://dropbox.com/a": None, "https://wix.com": None,
+                 "https://nottiktok.com/a": None, "": None}
+        for enlace, red in casos.items():
+            with self.subTest(enlace):
+                self.assertEqual(e.red_de(enlace), red)
+
 
 class Consola(unittest.TestCase):
     def test_un_emoji_no_rompe_la_salida_en_windows(self):

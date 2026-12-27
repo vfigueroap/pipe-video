@@ -1,5 +1,6 @@
 """Usa videos de verdad, hechos con FFmpeg. Cada uno dura pocos segundos."""
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,10 @@ def video(ruta, medida="1080x1920", segundos=4, imagen="testsrc2=s={m}:r=30", au
     return ruta
 
 
+CON_FFMPEG = unittest.skipUnless(shutil.which("ffmpeg"), "necesita FFmpeg")
+
+
+@CON_FFMPEG
 class ConCarpeta(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -50,6 +55,7 @@ class Transcripcion(unittest.TestCase):
         palabra = [{"type": "word", "text": "eh", "start": 1.2, "end": 1.5}]
         self.assertEqual(editar.ajustar(palabra, [(1.0, 2.0)]), palabra)
 
+    @CON_FFMPEG
     def test_mide_los_silencios_del_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
             ruta = video(Path(tmp) / "s.mp4", "320x240", 3, audio="sine=f=300:r=48000,volume=0:enable='between(t,1,2)'")
@@ -77,12 +83,46 @@ class Vertical(ConCarpeta):
                                         "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
                 self.assertEqual(max(range(3), key=lambda i: pixel[i]), canal)
 
-    def test_grabacion_de_celular_con_giro_no_se_recorta(self):
+    def girado(self):
         plano = video(self.dir / "p.mp4", "1920x1080", 1)
         girado = self.dir / "g.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(plano), "-c", "copy", str(girado)], check=True)
-        self.assertEqual(self.medidas(girado), (1080, 1920))
-        self.assertEqual(self.medidas(editar.vertical(girado, self.dir / "v.mp4")), (1080, 1920))
+        return girado
+
+    def test_toma_que_ya_es_vertical_igual_deja_el_archivo_de_salida(self):
+        for origen in (video(self.dir / "v.mp4", segundos=1), self.girado()):
+            with self.subTest(origen.name):
+                salida = self.dir / f"listo-{origen.name}"
+                editar.vertical(origen, salida)
+                self.assertEqual(self.medidas(salida), (1080, 1920))
+                # El giro queda en la imagen, no como una instrucción que el siguiente programa puede ignorar.
+                pistas = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(salida)], capture_output=True, check=True).stdout)["streams"]
+                self.assertEqual((pistas[0]["width"], pistas[0]["height"]), (1080, 1920))
+
+    def test_audio_de_camara_queda_en_aac(self):
+        mov = self.dir / "camara.mov"
+        video(mov, "1920x1080", 1, extra=("-c:a", "pcm_s16le"))
+        editar.vertical(mov, self.dir / "s.mp4")
+        self.assertEqual(revisar.datos(self.dir / "s.mp4")["audio"], "aac")
+
+    def test_nunca_escribe_sobre_la_grabacion_original(self):
+        original = video(self.dir / "o.mp4", segundos=1)
+        antes = original.read_bytes()
+        misma = self.dir / "." / "sub" / ".." / "o.mp4"
+        (self.dir / "sub").mkdir()
+        for orden in (editar.vertical, editar.volumen):
+            with self.subTest(orden.__name__), self.assertRaisesRegex(editar.Alto, "original"):
+                orden(original, misma)
+        self.assertEqual(original.read_bytes(), antes)
+
+
+class Portadas(ConCarpeta):
+    def test_propone_tres_cuadros_de_momentos_distintos(self):
+        propuestas = editar.portadas(video(self.dir / "v.mp4", segundos=6), self.dir / "portadas")
+        self.assertEqual(len(propuestas), 3)
+        for i, propuesta in enumerate(propuestas):
+            self.assertTrue(2 * i <= propuesta["segundo"] < 2 * i + 2, propuesta)
+            self.assertGreater(Path(propuesta["imagen"]).stat().st_size, 1000)
 
 
 class Volumen(ConCarpeta):
@@ -94,6 +134,11 @@ class Volumen(ConCarpeta):
         imagenes = [subprocess.run(["ffmpeg", "-v", "error", "-i", str(self.dir / v), "-map", "0:v", "-c", "copy", "-f", "md5", "-"],
                                    capture_output=True, check=True).stdout for v in ("b.mp4", "n.mp4")]
         self.assertEqual(*imagenes)
+
+    def test_sin_sonido_lo_dice(self):
+        for nombre, audio in (("sin.mp4", None), ("mudo.mp4", "anullsrc=r=48000:cl=mono")):
+            with self.subTest(nombre), self.assertRaisesRegex(editar.Alto, "sonido"):
+                editar.volumen(video(self.dir / nombre, segundos=1, audio=audio), self.dir / "n.mp4")
 
 
 class Revision(ConCarpeta):
@@ -124,8 +169,27 @@ class Revision(ConCarpeta):
         mudo = video(self.dir / "s.mp4", audio="sine=f=300:r=48000,volume=0:enable='lt(t,1.5)'")
         self.assertIn("arranque", self.fallas(mudo))
 
-    def test_detecta_duracion_mayor_a_la_de_la_red(self):
+    def test_detecta_que_no_cabe_en_una_de_las_redes(self):
+        corto = video(self.dir / "l.mp4", segundos=2)
+        self.assertIn("duracion", self.fallas(corto, redes=("youtube", "facebook")))
+        self.assertNotIn("duracion", self.fallas(corto, redes=("youtube",)))
+
+    def test_detecta_que_pasa_el_maximo_de_una_campana(self):
         self.assertIn("duracion", self.fallas(video(self.dir / "l.mp4"), maximo=3))
+
+    def test_detecta_color_que_las_redes_no_leen(self):
+        self.assertIn("formato", self.fallas(video(self.dir / "c.mp4", segundos=1, extra=("-pix_fmt", "yuv444p"))))
+
+    def test_audio_mudo_da_un_informe_valido(self):
+        informe = revisar.revisar(video(self.dir / "m.mp4", segundos=2, audio="anullsrc=r=48000:cl=mono"))
+        self.assertIn("volumen", {f["prueba"] for f in informe["fallas"]})
+        json.dumps(informe, allow_nan=False)
+
+    def test_archivo_sin_duracion_se_explica(self):
+        foto = self.dir / "f.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=100x100", "-frames:v", "1", str(foto)], check=True)
+        with self.assertRaisesRegex(revisar.Alto, "duración"):
+            revisar.datos(foto)
 
     def test_deja_una_hoja_de_cuadros_para_mirar(self):
         informe = revisar.revisar(video(self.dir / "ok.mp4"), hojas=self.dir / "rev")

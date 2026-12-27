@@ -14,6 +14,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -196,7 +197,7 @@ def para_la_nube(env):
         # rclone renueva solo un permiso vencido.
         vencido = {"access_token": "vencido", "token_type": "Bearer", "refresh_token": env["DRIVE_REFRESH_TOKEN"], "expiry": "2020-01-01T00:00:00Z"}
         lineas |= {"RCLONE_CONFIG_DRIVE_TYPE": "drive", "RCLONE_CONFIG_DRIVE_CLIENT_ID": env["YOUTUBE_CLIENT_ID"],
-                   "RCLONE_CONFIG_DRIVE_CLIENT_SECRET": env["YOUTUBE_CLIENT_SECRET"], "RCLONE_CONFIG_DRIVE_TOKEN": json.dumps(vencido)}
+                   "RCLONE_CONFIG_DRIVE_CLIENT_SECRET": env["YOUTUBE_CLIENT_SECRET"], "RCLONE_CONFIG_DRIVE_TOKEN": json.dumps(vencido, separators=(",", ":"))}
     return "\n".join(f"{k}={v}" for k, v in lineas.items())
 
 
@@ -256,7 +257,7 @@ def pasos(env, equipo):
          "cuerpo": "<p>Hace visible Postiz en internet para que las redes puedan conectarse. Se activa después de cerrar el registro.</p>"
                    "<p>Si ya usas Tailscale Funnel con otra ruta, como <code>/webhook</code>, compruébala después con <code>tailscale funnel status</code>.</p>",
          "acciones": [("abrir", "Publicar la dirección")] if cerrado else []},
-        {"id": "google", "titulo": "Google: YouTube y Drive", "hecho": bool(env.get("YOUTUBE_CLIENT_SECRET") and env.get("YT_REFRESH_TOKEN")),
+        {"id": "google", "titulo": "Google: YouTube y Drive", "hecho": bool(env.get("YT_REFRESH_TOKEN") and env.get("DRIVE_REFRESH_TOKEN")),
          "cuerpo": lista(
              f"{enlace('https://console.cloud.google.com/projectcreate', 'Crea un proyecto')} con el nombre que quieras.",
              "Activa estas cuatro: " + ", ".join(enlace(api + a, t) for a, t in (
@@ -355,6 +356,8 @@ class Servidor(ThreadingHTTPServer):
         self.llave_usada = False
         self.pedidos = {}
         self.tarea = None
+        self.mensaje = {}
+        self.candado = threading.Lock()  # Un doble clic llega como dos pedidos a la vez.
 
     @property
     def env(self):
@@ -417,12 +420,19 @@ class Ventana(BaseHTTPRequestHandler):
         self.responder("<!doctype html><meta charset=utf-8><p>Esta ventana está cerrada. Vuelve a abrir el asistente.", 403)
 
     def do_GET(self):
+        with self.server.candado:
+            self.atender_get()
+
+    def atender_get(self):
         ruta = urllib.parse.urlsplit(self.path)
         consulta = dict(urllib.parse.parse_qsl(ruta.query))
         if self.permitido():
             if ruta.path == "/google":
                 return self.con_aviso(lambda: self.volver_de_google(consulta))
-            return self.pagina() if not consulta else self.responder("", 303, Location="/")
+            if consulta or ruta.path != "/":
+                return self.responder("", 303, Location="/")
+            mensaje, self.server.mensaje = self.server.mensaje, {}
+            return self.pagina(**mensaje)
         propio = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
         if propio and not self.server.llave_usada and hmac.compare_digest(consulta.get("llave", "").encode(), self.server.llave.encode()):
             self.server.llave_usada = True
@@ -432,6 +442,10 @@ class Ventana(BaseHTTPRequestHandler):
     def do_POST(self):
         largo = min(int(self.headers.get("Content-Length", 0)), 100_000)
         campos = dict(urllib.parse.parse_qsl(self.rfile.read(largo).decode(errors="replace"), keep_blank_values=True))
+        with self.server.candado:
+            self.atender_post(campos)
+
+    def atender_post(self, campos):
         if not self.permitido() or not hmac.compare_digest(campos.get("marca", "").encode(), self.server.marca.encode()):
             return self.cerrado()
         if self.path == "/guardar":
@@ -439,12 +453,14 @@ class Ventana(BaseHTTPRequestHandler):
         return self.con_aviso(lambda: self.hacer(campos), campos.get("paso"))
 
     def con_aviso(self, trabajo, paso=None):
+        """Hace el trabajo y manda de vuelta a la página, para que recargar no lo repita."""
         try:
             resultado = trabajo()
         except Alto as alto:
-            return self.pagina(alerta=str(alto), abrir=paso)
+            resultado = {"alerta": str(alto), "abrir": paso}
         if resultado is not False:
-            self.pagina(**(resultado if isinstance(resultado, dict) else {"aviso": resultado}))
+            self.server.mensaje = resultado if isinstance(resultado, dict) else {"aviso": resultado}
+            self.responder("", 303, Location="/")
 
     def guardar_paso(self, campos):
         s = self.server

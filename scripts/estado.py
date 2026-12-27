@@ -11,6 +11,7 @@ import re
 import sys
 import time
 import unicodedata
+import urllib.parse
 from pathlib import Path
 
 for salida in (sys.stdout, sys.stderr):
@@ -19,7 +20,9 @@ for salida in (sys.stdout, sys.stderr):
 
 DATOS = Path(os.environ.get("PIPE_VIDEO_DATOS", Path.home() / "pipe-video"))
 ETAPAS = ("grabaciones", "editados", "publicados", "recursos")
-APUNTES = ("hook", "prueba", "referencia", "archivo", "notion")
+APUNTES = ("hook", "prueba", "redes", "referencia", "archivo", "notion")
+DOMINIOS = {"youtube.com": "youtube", "youtu.be": "youtube", "tiktok.com": "tiktok", "instagram.com": "instagram",
+            "facebook.com": "facebook", "fb.watch": "facebook", "x.com": "x", "twitter.com": "x"}
 # Mismos estados que la base Contenido de Notion.
 PASOS = {
     "Propuesta": ("Idea", "Archivado"),
@@ -112,6 +115,22 @@ def guardar_video(datos, id_, v):
     return guardar(dir_video(datos, id_), "video", v)
 
 
+def videos(datos):
+    """Todos los videos. Una carpeta a medio sincronizar todavía no tiene datos y se salta."""
+    carpeta = Path(datos) / "videos"
+    return [v for d in sorted(carpeta.glob("*/")) if (v := leer(d, "video"))] if carpeta.exists() else []
+
+
+def red_de(enlace):
+    dominio = (urllib.parse.urlsplit(enlace).hostname or "").lower()
+    return next((red for d, red in DOMINIOS.items() if dominio == d or dominio.endswith("." + d)), None)
+
+
+def publicacion(v, enlace):
+    """El envío que produjo este enlace. Vacío si el video se subió a mano."""
+    return next((r for r in v.get("publicaciones", {}).values() if r.get("enlace") == enlace), {})
+
+
 def nuevo(datos, titulo, nombre_clase, ruta, estado="Idea"):
     c = clase(datos, nombre_clase)
     plano = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode().lower()
@@ -127,7 +146,22 @@ def nuevo(datos, titulo, nombre_clase, ruta, estado="Idea"):
     return id_
 
 
-def mover(datos, id_, destino, enlace=None):
+def asignar_enlace(v, enlace, cuenta=None):
+    """Anota a qué cuenta pertenece un enlace que entregó la persona."""
+    red = red_de(enlace)
+    if red is None:
+        raise Alto(f"No reconozco la red de {enlace}. Debe ser el enlace del video en YouTube, TikTok, Instagram, Facebook o X.")
+    esperan = {c: r for c, r in v.get("publicaciones", {}).items() if r["red"] == red and r.get("envio") and not r.get("enlace")}
+    if cuenta is None and len(esperan) > 1:
+        raise Alto(f"Hay varias cuentas de {red} esperando enlace: {', '.join(esperan)}. Indica cuál con --cuenta.")
+    if cuenta is not None and cuenta not in esperan:
+        raise Alto(f"La cuenta {cuenta} no espera un enlace de {red}.")
+    for c, r in esperan.items():
+        if cuenta in (None, c):
+            r["enlace"] = enlace
+
+
+def mover(datos, id_, destino, enlace=None, cuenta=None):
     v = video(datos, id_)
     if destino not in PASOS[v["estado"]]:
         raise Alto(f"De {v['estado']} no se pasa a {destino}. Opciones: {', '.join(PASOS[v['estado']]) or 'ninguna'}.")
@@ -137,14 +171,19 @@ def mover(datos, id_, destino, enlace=None):
         if not enlace:
             raise Alto("Falta el enlace de la publicación.")
         if enlace not in v["enlaces"]:
+            asignar_enlace(v, enlace, cuenta)
             v["enlaces"].append(enlace)
         v.setdefault("publicado", time.strftime("%Y-%m-%d"))
     elif v["estado"] == "Listo":
         envios = v.get("publicaciones", {})
-        programadas = [red for red, r in envios.items() if r.get("envio")]
+        programadas = [cuenta for cuenta, r in envios.items() if r.get("envio")]
         if programadas:
             raise Alto(f"Ya se envió a {', '.join(programadas)}. Primero hay que anular ese envío con publicar.py anular.")
         envios.clear()  # Un video que vuelve atrás pierde su aprobación.
+    if (v["estado"], destino) == ("En revisión", "Edición"):
+        v["vueltas"] = v.get("vueltas", 0) + 1
+    elif destino == "Listo":
+        v.pop("vueltas", None)
     v["estado"] = destino
     guardar_video(datos, id_, v)
     return v
@@ -181,14 +220,14 @@ def main():
     m.add_argument("id")
     m.add_argument("estado", choices=PASOS)
     m.add_argument("--enlace")
+    m.add_argument("--cuenta", help="de qué cuenta es el enlace, si hay varias de la misma red")
     t = sub.add_parser("apuntar", help="guarda datos sueltos de un video")
     t.add_argument("id")
     for campo in APUNTES:
         t.add_argument(f"--{campo}")
     a = p.parse_args()
     if a.orden == "ver":
-        videos = sorted((a.datos / "videos").glob("*/")) if (a.datos / "videos").exists() else []
-        salida = {**configuracion(a.datos), "videos": [leer(v, "video") for v in videos]}
+        salida = {**configuracion(a.datos), "videos": videos(a.datos)}
     elif a.orden == "clase":
         carpetas = {et: getattr(a, et) for et in ETAPAS if getattr(a, et)}
         salida = recordar_clase(a.datos, a.nombre, a.descripcion, a.publicar, a.ejemplo, carpetas)
@@ -199,7 +238,7 @@ def main():
     elif a.orden == "apuntar":
         salida = apuntar(a.datos, a.id, **{c: getattr(a, c) for c in APUNTES})
     else:
-        salida = mover(a.datos, a.id, a.estado, a.enlace)
+        salida = mover(a.datos, a.id, a.estado, a.enlace, a.cuenta)
     print(salida if isinstance(salida, str) else json.dumps(salida, indent=2, ensure_ascii=False))
 
 
