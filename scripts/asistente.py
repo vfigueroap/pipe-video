@@ -100,7 +100,9 @@ def embudo(*args):
         r = subprocess.run(["tailscale", "funnel", "--bg", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=ESPERA_TAILSCALE)
         texto, codigo = r.stdout, r.returncode
     except subprocess.TimeoutExpired as espera:
-        texto, codigo = (espera.stdout or b"").decode(errors="replace"), 1
+        texto, codigo = espera.stdout or "", 1
+        if isinstance(texto, bytes):  # Python entrega bytes en Linux y Mac, y texto en Windows.
+            texto = texto.decode(errors="replace")
     except OSError as error:
         raise Alto(f"No pude ejecutar tailscale: ¿está instalado? ({error})") from error
     if permiso := re.search(r"https://login\.tailscale\.com/\S+", texto):

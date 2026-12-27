@@ -149,11 +149,11 @@ def igual_en_postiz(r):
 
 
 def subir_medios(r, archivo):
-    media = postiz("upload", str(archivo))
+    media = postiz("upload", archivo.as_posix())  # La CLI saca el nombre cortando por "/".
     imagen = {"id": media["id"], "path": media["path"]}
     if r["portada"] is not None:
         with tempfile.TemporaryDirectory() as tmp:
-            portada = postiz("upload", str(cuadro(archivo, r["portada"], Path(tmp) / "portada.jpg")))
+            portada = postiz("upload", cuadro(archivo, r["portada"], Path(tmp) / "portada.jpg").as_posix())
         # Instagram y YouTube usan la imagen; TikTok, el instante.
         imagen |= {"thumbnail": portada["path"], "thumbnailTimestamp": round(r["portada"] * 1000)}
     return imagen

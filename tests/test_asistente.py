@@ -1,4 +1,4 @@
-"""Habla con el asistente por HTTP. docker y tailscale son programas de mentira que anotan cómo los llamaron."""
+"""Habla con el asistente por HTTP. docker y tailscale son de mentira y anotan cómo los llamaron."""
 import http.client
 import json
 import os
@@ -32,27 +32,40 @@ class Claves(unittest.TestCase):
                 self.assertEqual(a.veredicto(respuesta), esperado)
 
 
-@unittest.skipIf(os.name == "nt", "los programas de mentira son scripts de sh")
+FALSO = """
+import sys, time
+from pathlib import Path
+base, orden = Path(sys.argv[1]), sys.argv[2:]
+with open(base / "ordenes.txt", "a") as f:
+    f.write(" ".join(orden) + "\\n")
+if orden[1:3] == ["volume", "inspect"] and not (base / "hay-volumen").exists():
+    sys.exit(1)
+if orden[1] == "funnel" and (base / "pide-permiso").exists():
+    print("To enable, visit: https://login.tailscale.com/f/funnel?node=abc", flush=True)
+    time.sleep(30)
+print({"docker": '{"MemTotal":8589934592}', "tailscale": '{"Self":{"DNSName":"hp.red.ts.net."}}'}[orden[0]])
+"""
 class Ventana(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
         self.ordenes = self.base / "ordenes.txt"
-        falsos = self.base / "bin"
-        falsos.mkdir()
-        for nombre, salida in (("docker", '{"MemTotal":8589934592}'), ("tailscale", '{"Self":{"DNSName":"hp.red.ts.net."}}')):
-            (falsos / nombre).write_text(f"""#!/bin/sh
-echo {nombre} "$@" >> '{self.ordenes}'
-[ "$1 $2" = "volume inspect" ] && [ ! -f '{self.base}/hay-volumen' ] && exit 1
-if [ "$1" = "funnel" ] && [ -f '{self.base}/pide-permiso' ]; then echo "To enable, visit: https://login.tailscale.com/f/funnel?node=abc"; exec sleep 30; fi
-echo '{salida}'
-""")
-            (falsos / nombre).chmod(0o755)
+        (self.base / "falso.py").write_text(FALSO)
+        self.instalados = {"docker", "tailscale"}
+        abrir = subprocess.Popen
+
+        def abrir_falso(orden, *args, **k):
+            if orden[0] in ("docker", "tailscale"):
+                if orden[0] not in self.instalados:
+                    raise FileNotFoundError(orden[0])
+                orden = [sys.executable, str(self.base / "falso.py"), str(self.base), *orden]
+            return abrir(orden, *args, **k)
+
         oficial = self.base / "oficial"
         oficial.mkdir()
         (oficial / "docker-compose.yaml").write_text("services: {}\n")
-        for parche in (mock.patch.dict(os.environ, {"PATH": f"{falsos}:{os.environ['PATH']}"}),
+        for parche in (mock.patch.object(subprocess, "Popen", abrir_falso),
                        mock.patch.object(a, "carpeta_oficial", lambda: oficial),
                        mock.patch.object(a, "comprobar", lambda red, claves: "sin confirmar"),
                        mock.patch.object(a, "ESPERA_TAILSCALE", 1)):
@@ -116,7 +129,8 @@ echo '{salida}'
         self.entrar()
         self.enviar("/guardar", paso="x", X_CLIENT_ID="cliente-1", X_CLIENT_SECRET="secreto-1")
         self.assertEqual(self.env()["X_CLIENT_SECRET"], "secreto-1")
-        self.assertEqual(stat.S_IMODE((self.carpeta / ".env").stat().st_mode), 0o600)
+        if os.name != "nt":  # En Windows lo protege la carpeta del usuario.
+            self.assertEqual(stat.S_IMODE((self.carpeta / ".env").stat().st_mode), 0o600)
         self.assertNotIn("secreto-1", self.pedir("GET", "/")[1])
 
     def test_solo_guarda_los_campos_del_paso(self):
@@ -233,7 +247,7 @@ echo '{salida}'
 
     def test_no_guarda_claves_que_no_alcanzaria_a_aplicar(self):
         self.instalado()
-        self.servidor.tarea = subprocess.Popen(["sleep", "30"])
+        self.servidor.tarea = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
         self.addCleanup(self.servidor.tarea.wait)
         self.addCleanup(self.servidor.tarea.kill)
         self.assertIn('role="alert"', self.enviar("/guardar", paso="x", X_CLIENT_ID="1", X_CLIENT_SECRET="2")[1])
@@ -244,10 +258,17 @@ echo '{salida}'
     def test_si_falta_un_programa_lo_dice(self):
         self.entrar()
         self.enviar("/guardar", paso="direccion", POSTIZ_URL="https://hp.red.ts.net")
-        with mock.patch.dict(os.environ, {"PATH": str(self.base)}):
-            codigo, pagina, _ = self.enviar("/hacer", accion="instalar")
+        self.instalados.clear()
+        codigo, pagina, _ = self.enviar("/hacer", accion="instalar")
         self.assertEqual(codigo, 200)
         self.assertRegex(pagina, r'role="alert">[^<]*docker')
+
+    def test_la_salida_de_un_programa_que_no_termina_se_lee_en_todo_sistema(self):
+        # Al vencer la espera, Python entrega texto en Windows y bytes en los demás.
+        for texto in ("Visit https://login.tailscale.com/f/x", b"Visit https://login.tailscale.com/f/x"):
+            vencido = subprocess.TimeoutExpired("tailscale", 1, output=texto)
+            with self.subTest(type(texto).__name__), mock.patch.object(subprocess, "run", side_effect=vencido), self.assertRaisesRegex(a.Alto, "https://login.tailscale.com/f/x"):
+                a.embudo("4007")
 
     def test_si_tailscale_pide_permiso_muestra_el_enlace(self):
         self.instalado()

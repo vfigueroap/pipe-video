@@ -8,7 +8,7 @@ import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -117,6 +117,13 @@ class Publicar(unittest.TestCase):
         self.segundos = 21.5
         self.aprobar()
         self.assertEqual(e.video(self.datos, self.id)["segundos"], 21.5)
+
+    def test_la_ruta_del_equipo_no_viaja_a_postiz(self):
+        # La CLI corta el nombre por "/", así que una ruta de Windows llegaría completa.
+        rutas = []
+        with mock.patch.object(p, "postiz", lambda orden, ruta: rutas.append(ruta) or {"id": "1", "path": "x"}):
+            p.subir_medios({"portada": None}, PureWindowsPath(r"C:\Users\yo\final.mp4"))
+        self.assertEqual(rutas, ["C:/Users/yo/final.mp4"])
 
     def test_tiktok_va_a_la_bandeja_salvo_que_se_apruebe_directo(self):
         self.aprobar("tiktok", "c-tt")
