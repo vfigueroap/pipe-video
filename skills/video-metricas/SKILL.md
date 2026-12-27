@@ -1,0 +1,45 @@
+---
+name: video-metricas
+description: Mide videos publicados (vistas, retención, vistas completas, guardados, compartidos) y explica qué repetir y qué cambiar. Úsala cuando pregunten cómo les fue, por qué un video no funcionó, qué está funcionando, o cuando toque medir en los días 1, 3, 7 o 28.
+license: MIT
+---
+
+# Medir y aprender
+
+Lee [comun.md](../video/references/comun.md).
+
+## Qué entrega cada red
+
+| Red | Llega sola | Hay que pedirla |
+|---|---|---|
+| YouTube | Vistas, % medio visto, curva de retención, vistas completas, suscriptores ganados | Nada |
+| Instagram | Vistas, alcance, guardados, compartidos, tiempo medio, % que se va antes de 3 s | Vistas completas |
+| TikTok | Vistas, me gusta, comentarios, compartidos | Tiempo medio, vistas completas |
+| Facebook | Vistas y reacciones | Tiempo medio |
+| X | Impresiones, guardados, reposts | Retención |
+
+## Pasos
+
+1. `python3 <raíz>/scripts/metricas.py pendientes`
+2. Por cada uno: `metricas.py medir <id>`. Si responde con un aviso, haz lo que dice.
+3. Para lo que falta, pide una captura o el CSV de la app y anótalo. Copia solo lo que se lea con claridad:
+   ```bash
+   python3 <raíz>/scripts/metricas.py anotar <id> --red tiktok --vistas 5200 --tiempo-medio-s 9.4 --completas-pct 21
+   ```
+4. `python3 <raíz>/scripts/metricas.py informe` compara cada video con la mediana de la misma cuenta en el mismo día de medición.
+5. Delega en el [analista](../video/roles/analista.md).
+6. Guarda `aprendizajes-<AAAAMMDDTHHMMSS>.md`: lo que sigue en pie del anterior, lo nuevo con sus videos y lo desmentido. Lo leen `video-ideas` y `video-guion`.
+
+## Cómo leer el resultado
+
+| `fallo` | Qué significa | Qué cambiar |
+|---|---|---|
+| hook | Se van en los primeros segundos | La primera frase y el primer cuadro |
+| desarrollo | Ven el inicio y no el resto | Ritmo, orden o duración |
+| llamada a la acción | Lo ven y no hacen nada | La petición del cierre |
+| nada | Igual o mejor que su mediana en todo | Repetir la estructura con otro tema |
+| vacío | Faltan datos | Mira `faltan` |
+
+`multiplo` es vistas ÷ mediana de la cuenta. `certeza` dice pista mientras haya menos de 30 videos comparables: dilo así.
+
+Muestra a la persona qué funcionó, qué no, con cuántos videos lo respaldas y un solo experimento para el próximo.

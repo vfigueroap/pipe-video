@@ -159,9 +159,9 @@ def novedad(fila):
         return {"id": fila["id"], "error": str(error)}
     if not nueva or all(fila.get(k) == v for k, v in nueva.items()):
         return None
-    aviso = {"id": fila["id"], "fija": fila["version"], "ultima": nueva["version"], "repo": fila["repo"]}
+    aviso = {"id": fila["id"], "fija": fila.get("version"), "ultima": nueva["version"], "repo": fila["repo"]}
     if fila["fuente"] == "git":
-        aviso["cambios"] = f"{fila['repo']}/compare/{fila['commit']}...{nueva['commit']}"
+        aviso["cambios"] = f"{fila['repo']}/compare/{fila.get('commit')}...{nueva['commit']}"
     return aviso
 
 

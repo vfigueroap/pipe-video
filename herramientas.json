@@ -46,7 +46,12 @@
       "version": "20250625",
       "nube": true,
       "sitios": [
-        "openaipublic.azureedge.net"
+        "openaipublic.azureedge.net",
+        "download.pytorch.org"
+      ],
+      "pip": [
+        "--extra-index-url",
+        "https://download.pytorch.org/whl/cpu"
       ],
       "prueba": [
         "{python}",
