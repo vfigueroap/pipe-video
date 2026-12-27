@@ -13,7 +13,7 @@ Lee [comun.md](../video/references/comun.md). Trabaja en una carpeta temporal de
 Delega en el [editor](../video/roles/editor.md).
 
 1. Baja la grabación desde la carpeta de grabaciones de su clase y pasa el video a Edición.
-2. Si es horizontal, mira un cuadro para ubicar a la persona y recorta. `0` es el borde izquierdo y `1` el derecho:
+2. Pasa la toma a vertical. Si es horizontal, mira antes un cuadro para ubicar a la persona: `0` es el borde izquierdo y `1` el derecho. Si ya es vertical, esto endereza el giro del celular:
    ```bash
    python3 <raíz>/scripts/editar.py vertical toma.mp4 toma-v.mp4 --centro 0.5
    ```
@@ -24,9 +24,9 @@ Delega en el [editor](../video/roles/editor.md).
    ```
 4. Corta con `video-use`. Lee su `SKILL.md`, salta su transcripción y usa la que ya hiciste. Con `takes_packed.md` a la vista escribe `edit/edl.json`, dejando entre 0,05 y 0,2 s de aire en cada borde:
    ```bash
-   V=$(python3 <raíz>/scripts/herramientas.py instalar video-use); P="$V/.venv/bin/python"
-   $P "$V/helpers/pack_transcripts.py" --edit-dir edit
-   $P "$V/helpers/render.py" edit/edl.json -o final.mp4 --build-subtitles
+   V="$(python3 "<raíz>/scripts/herramientas.py" instalar video-use)"; P="$(python3 "<raíz>/scripts/herramientas.py" python video-use)"
+   "$P" "$V/helpers/pack_transcripts.py" --edit-dir edit
+   "$P" "$V/helpers/render.py" edit/edl.json -o final.mp4 --build-subtitles
    ```
    El guion aprobado es la estrategia de corte. Pregunta solo si vas a quitar algo que cambia el mensaje.
 
@@ -40,16 +40,16 @@ Delega en el [animador](../video/roles/animador.md).
 2. Crea el proyecto en 1080×1920. Deja las librerías, como GSAP, dentro del proyecto: en la nube los CDN pueden estar bloqueados.
 3. Voz en español sin claves:
    ```bash
-   H="node $(python3 <raíz>/scripts/herramientas.py instalar hyperframes)/node_modules/hyperframes/bin/hyperframes.mjs"
-   export HYPERFRAMES_PYTHON="$(python3 <raíz>/scripts/herramientas.py instalar kokoro)/.venv/bin/python"
-   $H tts --text-file voz.txt --voice ef_dora --lang es -o voz.wav
+   H="$(python3 "<raíz>/scripts/herramientas.py" instalar hyperframes)/node_modules/hyperframes/bin/hyperframes.mjs"
+   export HYPERFRAMES_PYTHON="$(python3 "<raíz>/scripts/herramientas.py" python kokoro)"
+   node "$H" tts --text-file voz.txt --voice ef_dora --lang es -o voz.wav
    ```
 4. Sonidos con `earshot`. Estilos en `huashu-design`, `lemo-opuscar`, `claude-animated-shorts` o `video-shotcraft`: lee su `aviso` antes. Si algo cae, rebota o choca, usa `rapier`. Para que textos y pantallas no se vean genéricos, `anti-slop`.
    Si el video pide un sistema de producción completo, ofrece `openmontage`; si pide tomas generadas con IA y hay una GPU de 24 GB, `wan2.2`. Son opcionales: pregunta antes.
-5. Corre `$H check --json` y mira cuadros con `$H snapshot`. Aunque diga `ok`, corrige los avisos de textos que se pisan o quedan fuera de la zona segura: en el celular se ven mal.
+5. Corre `node "$H" check --json` y mira cuadros con `node "$H" snapshot`. Aunque diga `ok`, corrige los avisos de textos que se pisan o quedan fuera de la zona segura: en el celular se ven mal.
 6. Exporta y ajusta el volumen de la mezcla, que HyperFrames no toca:
    ```bash
-   $H render --quality delivery -o mezcla.mp4
+   node "$H" render --quality delivery -o mezcla.mp4
    python3 <raíz>/scripts/editar.py volumen mezcla.mp4 final.mp4
    ```
 

@@ -18,14 +18,14 @@ Lee [comun.md](../video/references/comun.md) y el `aprendizajes-` más reciente.
 | Instagram, X y Facebook | `agent-reach` | Solo en el equipo de la persona, con su sesión |
 
 ```bash
-YT="$(python3 <raíz>/scripts/herramientas.py instalar yt-dlp)/.venv/bin/python -m yt_dlp"
+YT="$(python3 "<raíz>/scripts/herramientas.py" python yt-dlp)"
 F='%(view_count)s|%(upload_date)s|%(title)s|%(webpage_url)s'
-$YT --flat-playlist --print "$F" "ytsearch20:<tema>"
-$YT --flat-playlist --playlist-end 30 --print "$F" "https://www.tiktok.com/@cuenta"
+"$YT" -m yt_dlp --flat-playlist --print "$F" "ytsearch20:<tema>"
+"$YT" -m yt_dlp --flat-playlist --playlist-end 30 --print "$F" "https://www.tiktok.com/@cuenta"
 # En los Shorts de una cuenta, --flat-playlist no trae vistas. Sin él tarda unos segundos por video.
-$YT --js-runtimes node --skip-download --playlist-end 12 --print "$F" "https://www.youtube.com/@cuenta/shorts"
+"$YT" -m yt_dlp --js-runtimes node --skip-download --playlist-end 12 --print "$F" "https://www.youtube.com/@cuenta/shorts"
 
-L=$(python3 <raíz>/scripts/herramientas.py instalar last30days)
+L="$(python3 "<raíz>/scripts/herramientas.py" instalar last30days)"
 python3 "$L/skills/last30days/scripts/last30days.py" "<tema>" --emit=json
 ```
 

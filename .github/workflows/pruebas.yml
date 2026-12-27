@@ -1,0 +1,28 @@
+name: Pruebas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            ffmpeg: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          - os: windows-latest
+            ffmpeg: choco install ffmpeg -y --no-progress
+          - os: macos-latest
+            ffmpeg: brew install ffmpeg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: ${{ matrix.ffmpeg }}
+      - run: python -m unittest discover -s tests

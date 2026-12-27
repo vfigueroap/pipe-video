@@ -50,4 +50,4 @@ El archivo de claves es `~/.pipe-video/postiz/.env`. Que la persona lo copie a u
 
 ## Agregar o reemplazar un repo
 
-Busca candidatos en `awesome-video-skills`, que es una lista. Antes de agregar uno revisa licencia, último cambio, claves que pide y si otra herramienta ya hace lo mismo. Copia una fila parecida en `herramientas.json`, corre `aplicar <id>` para fijar versión y licencia, y menciónalo en la skill que lo usará.
+Busca candidatos en `awesome-video-skills`, que es una lista. Antes de agregar uno revisa licencia, último cambio, claves que pide y si otra herramienta ya hace lo mismo. Copia una fila parecida en `herramientas.json`, corre `aplicar <id> --acepto-licencia` después de leer la licencia, y menciónalo en la skill que lo usará.

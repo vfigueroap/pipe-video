@@ -28,6 +28,6 @@ Propón un entorno personal llamado `pipe-video` con `create_environment`, sin t
 
 Con el sí de la persona, crea dos tareas programadas: medir cada día lo que esté pendiente y proponer ideas una vez por semana. Las tareas programadas nunca aprueban ni publican.
 
-## En Codex y Cursor
+## En Codex, Cursor y Antigravity
 
-Los scripts son los mismos. Agrega los sitios, las variables y los programas en la configuración de su entorno de nube. Falta probarlo: anota lo que encuentres.
+Los scripts son los mismos. Agrega los sitios, las variables y los programas en la configuración de su entorno, y guarda `POSTIZ_API_KEY` como secreto. Drive funciona con `rclone` y las mismas variables. Para medir cada día usa las tareas programadas de la app, si las tiene, o pídelo a mano. Falta probarlo: anota lo que encuentres.

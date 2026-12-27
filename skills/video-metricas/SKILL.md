@@ -14,7 +14,7 @@ Lee [comun.md](../video/references/comun.md).
 |---|---|---|
 | YouTube | Vistas, % medio visto, curva de retención, vistas completas, suscriptores ganados | Nada |
 | Instagram | Vistas, alcance, guardados, compartidos, tiempo medio, % que se va antes de 3 s | Vistas completas |
-| TikTok | Vistas, me gusta, comentarios, compartidos | Tiempo medio, vistas completas |
+| TikTok | Vistas, me gusta, comentarios, compartidos | Tiempo medio, vistas completas y el gráfico de retención, para leer cuántos siguen al segundo 3 |
 | Facebook | Vistas y reacciones | Tiempo medio |
 | X | Impresiones, guardados, reposts | Retención |
 
@@ -24,7 +24,7 @@ Lee [comun.md](../video/references/comun.md).
 2. Por cada uno: `metricas.py medir <id>`. Si responde con un aviso, haz lo que dice.
 3. Para lo que falta, pide una captura o el CSV de la app y anótalo. Copia solo lo que se lea con claridad. Lo que anotes se suma a lo que ya llegó solo:
    ```bash
-   python3 <raíz>/scripts/metricas.py anotar <id> --red tiktok --vistas 5200 --tiempo-medio-s 9.4 --completas-pct 21
+   python3 <raíz>/scripts/metricas.py anotar <id> --enlace <el que mostró pendientes> --vistas 5200 --tiempo-medio-s 9.4 --completas-pct 21 --retencion-3s 62
    ```
 4. `python3 <raíz>/scripts/metricas.py informe` compara cada video con la mediana de su misma cuenta, entre videos con una cantidad parecida de días publicados.
 5. Delega en el [analista](../video/roles/analista.md).
@@ -36,6 +36,7 @@ Lee [comun.md](../video/references/comun.md).
 |---|---|---|
 | hook | Se van en los primeros segundos | La primera frase y el primer cuadro |
 | desarrollo | Ven el inicio y no el resto | Ritmo, orden o duración |
+| hook o desarrollo | Ven poco, pero falta el dato de los 3 segundos para saber dónde se van | Pide el gráfico de retención antes de decidir |
 | llamada a la acción | Lo ven y no hacen nada | La petición del cierre |
 | nada | Igual o mejor que su mediana en todo | Repetir la estructura con otro tema |
 | vacío | Faltan datos | Mira `faltan` |

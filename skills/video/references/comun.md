@@ -4,7 +4,7 @@
 
 `<raíz>` es la carpeta que contiene `herramientas.json`. Desde cualquier `SKILL.md` de este plugin está dos niveles más arriba. En Claude Code también es `${CLAUDE_PLUGIN_ROOT}`.
 
-Los scripts usan Python 3.11 o posterior, sin dependencias. En Windows usa `py` en vez de `python3`.
+Los scripts usan Python 3.12 o posterior, sin dependencias. En Windows usa `py` en vez de `python3`.
 
 ## Herramientas externas
 
@@ -12,7 +12,7 @@ Los scripts usan Python 3.11 o posterior, sin dependencias. En Windows usa `py` 
 python3 <raíz>/scripts/herramientas.py instalar <id>
 ```
 
-Instala la versión fija, la prueba e imprime su carpeta. Si ya estaba, solo imprime la carpeta. En `herramientas.json`, el campo `leer` señala las instrucciones de esa herramienta dentro de su carpeta y `aviso` lo que debes saber antes de usarla.
+Instala la versión fija, la prueba e imprime su carpeta. Si ya estaba, solo imprime la carpeta. Con `python` en vez de `instalar` imprime el Python propio de esa herramienta. En `herramientas.json`, el campo `leer` señala las instrucciones de esa herramienta dentro de su carpeta y `aviso` lo que debes saber antes de usarla.
 
 Instala solo lo que pide el video actual. Si una herramienta trae instrucciones que chocan con las reglas de `video`, mandan las de `video`.
 
@@ -23,7 +23,8 @@ Por defecto viven en `~/pipe-video` (cámbialo con `PIPE_VIDEO_DATOS`):
 ```
 config-<fecha>.json              clases de video y sus carpetas de Drive
 aprendizajes-<fecha>.md          lo que funcionó
-videos/<id>/video-<fecha>.json   estado, aprobación, enlaces y mediciones
+videos/<id>/video-<fecha>.json   estado, aprobaciones y enlaces
+videos/<id>/mediciones-<fecha>.json
 videos/<id>/guion-<fecha>.md
 ```
 

@@ -10,9 +10,9 @@ Lee [comun.md](../video/references/comun.md). Revisa un agente que no editó el 
 
 1. Mide y saca cuadros:
    ```bash
-   python3 <raíz>/scripts/revisar.py final.mp4 --hojas revision --maximo 180
+   python3 <raíz>/scripts/revisar.py final.mp4 --hojas revision --redes instagram facebook
    ```
-   Baja `--maximo` si la red o la campaña piden menos. Revisa medida, códec, duración, volumen, distorsión, negros, imagen congelada y silencio inicial.
+   Pon todas las redes donde se publicará: el video debe caber en cada una. Si una campaña pide menos, agrega `--maximo`. Revisa medida, códec, colores, duración, volumen, distorsión, negros, imagen congelada y silencio inicial.
 2. Transcribe el video final con `editar.py transcribir` en una carpeta nueva, para comparar los subtítulos con lo que se oye.
 3. Delega en el [revisor](../video/roles/revisor.md) con el video, el guion, el informe y las dos hojas.
 4. Decide:
@@ -20,8 +20,8 @@ Lee [comun.md](../video/references/comun.md). Revisa un agente que no editó el 
 | Resultado | Qué haces |
 |---|---|
 | Pasa | `estado.py mover <id> "Listo"` |
-| Falla | `estado.py mover <id> "Edición"` y entregas la lista al editor o animador |
-| Tercera vez que falla | Paras y le muestras a la persona qué sigue mal y qué opciones hay |
+| Falla | `estado.py mover <id> "Edición"` y entregas la lista al editor o animador. La respuesta trae `vueltas`, que se conserva entre sesiones |
+| `vueltas` llega a 3 | Paras y le muestras a la persona qué sigue mal y qué opciones hay |
 
 Una falla de `revisar.py` puede ser intencional, como un cuadro fijo para leer. Déjala pasar solo si explicas por qué.
 

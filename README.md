@@ -9,7 +9,7 @@ Funciona con TikTok, Instagram, YouTube, Facebook y X, desde Claude Code, Codex,
 | App | Orden | Estado |
 |---|---|---|
 | Claude Code | `/plugin marketplace add vfigueroap/pipe-video` y luego `/plugin install pipe-video@pipe-video` | Probado con una copia local |
-| Codex | `codex plugin marketplace add vfigueroap/pipe-video` y luego `codex plugin add pipe-video@pipe-video` | Sin probar |
+| Codex | `codex plugin marketplace add vfigueroap/pipe-video` y luego `codex plugin add pipe-video@pipe-video` | Instalación probada con Codex 0.180.0 |
 | Antigravity | `agy plugin install https://github.com/vfigueroap/pipe-video` | Sin probar |
 | Cursor | `npx plugins add vfigueroap/pipe-video` | Sin probar |
 
@@ -43,7 +43,7 @@ Necesitas Python 3.12, Node 22.19 y FFmpeg, o versiones posteriores. Lo demás s
 | Listo | Tú | Ves el video, el texto, la red y la hora, y dices sí o no |
 | Publicado | Agente | Mide en los días 1, 3, 7 y 28 |
 
-Nada se publica sin tu sí para ese video. Si después cambia el archivo, el texto, la red o la hora, te pregunta de nuevo. Una clase de video se puede dejar en publicación manual.
+Nada se publica sin tu sí para ese video y esa cuenta. Puedes subirlo a varias cuentas de la misma red y elegir la portada en Instagram y YouTube. Si después cambia el archivo, el texto, la portada o la hora, te pregunta de nuevo. Un video que no cabe en la duración de una red no se puede aprobar para ella. Una clase de video se puede dejar en publicación manual.
 
 ## Dónde corre
 
@@ -59,11 +59,17 @@ Los videos y la memoria viven en tu Google Drive. Los de más de 7 MB pasan con 
 |---|---|---|
 | YouTube | Vistas, % medio visto, curva de retención, vistas completas | |
 | Instagram | Vistas, alcance, guardados, tiempo medio, % que se va antes de 3 s | Vistas completas |
-| TikTok | Vistas, me gusta, comentarios, compartidos | Tiempo medio, vistas completas |
+| TikTok | Vistas, me gusta, comentarios, compartidos | Tiempo medio, vistas completas, retención al segundo 3 |
 | Facebook | Vistas y reacciones | Tiempo medio |
 | X | Impresiones, guardados, reposts | Retención |
 
 Hasta que TikTok audite tu app, los videos llegan a la bandeja de TikTok y los publicas desde ahí.
+
+## Seguridad
+
+Las claves viven en un archivo privado de tu equipo y se escriben solo en la ventana del asistente. Los permisos de tus redes quedan cifrados en Postiz.
+
+Con la dirección gratis de Tailscale (`ts.net`), Postiz guarda tu sesión de una forma menos protegida, porque los navegadores rechazan la normal. Si usas un dominio propio, quita `NOT_SECURED` de `infra/postiz/docker-compose.override.yml`.
 
 ## Repos que usa
 
@@ -119,9 +125,11 @@ Los repos se instalan aparte y conservan su licencia. pipe-video no copia su có
 
 **Sí:** instalar las herramientas en la nube, buscar en YouTube y TikTok, transcribir en español, editar una toma con pausas, animar con voz, y revisar. Con un Postiz real y cuentas ficticias: entrar con la dirección de Tailscale, programar en las cinco redes, no repetir un envío y anularlo.
 
-**Falta:** publicar en redes reales, mover videos grandes con un permiso real de Drive, el asistente en Windows y Mac, la aprobación de las apps de Meta y TikTok, leer estadísticas reales, y la nube de Codex y Cursor.
+**Falta:** publicar en redes reales, mover videos grandes con un permiso real de Drive, el asistente con Docker en Windows y Mac, la aprobación de las apps de Meta y TikTok, leer estadísticas reales, y la nube de Codex y Cursor.
 
 ## Desarrollo
+
+Las pruebas corren en Linux, Windows y Mac con cada cambio. Para correrlas en tu equipo necesitas FFmpeg y Node:
 
 ```bash
 python3 -m unittest discover -s tests
