@@ -1,0 +1,29 @@
+# Se copia junto al docker-compose.yaml oficial de Postiz. Los valores salen del .env que escribe el asistente.
+services:
+  postiz:
+    image: ghcr.io/gitroomhq/postiz-app:${POSTIZ_VERSION:?}
+    # Solo este equipo llega a Postiz; hacia afuera sale por Tailscale Funnel.
+    ports: !override
+      - "127.0.0.1:4007:5000"
+    environment:
+      MAIN_URL: ${POSTIZ_URL:?}
+      FRONTEND_URL: ${POSTIZ_URL:?}
+      NEXT_PUBLIC_BACKEND_URL: ${POSTIZ_URL:?}/api
+      JWT_SECRET: ${JWT_SECRET:?}
+      DATABASE_URL: postgresql://postiz-user:${POSTGRES_PASSWORD:?}@postiz-postgres:5432/postiz-db-local
+      DISABLE_REGISTRATION: ${DISABLE_REGISTRATION:-false}
+      # Sin esto, Postiz guarda en texto plano los permisos de tus redes.
+      ENCRYPTION_PROVIDER: local
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
+      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
+      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      X_OAUTH_VERSION: "2"
+      X_CLIENT_ID: ${X_CLIENT_ID:-}
+      X_CLIENT_SECRET: ${X_CLIENT_SECRET:-}
+      TIKTOK_CLIENT_ID: ${TIKTOK_CLIENT_ID:-}
+      TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
+  postiz-postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}

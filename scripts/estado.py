@@ -15,6 +15,7 @@ from pathlib import Path
 
 DATOS = Path(os.environ.get("PIPE_VIDEO_DATOS", Path.home() / "pipe-video"))
 ETAPAS = ("grabaciones", "editados", "publicados", "recursos")
+APUNTES = ("hook", "prueba", "referencia", "archivo", "notion")
 # Mismos estados que la base Contenido de Notion.
 PASOS = {
     "Propuesta": ("Idea", "Archivado"),
@@ -133,6 +134,15 @@ def mover(datos, id_, destino, enlace=None):
     if enlace:
         v["enlaces"].append(enlace)
     v["estado"] = destino
+    if destino == "Publicado":
+        v["publicado"] = time.strftime("%Y-%m-%d")
+    guardar_video(datos, id_, v)
+    return v
+
+
+def apuntar(datos, id_, **apuntes):
+    v = video(datos, id_)
+    v.update({k: x for k, x in apuntes.items() if x})
     guardar_video(datos, id_, v)
     return v
 
@@ -161,6 +171,10 @@ def main():
     m.add_argument("id")
     m.add_argument("estado", choices=PASOS)
     m.add_argument("--enlace")
+    t = sub.add_parser("apuntar", help="guarda datos sueltos de un video")
+    t.add_argument("id")
+    for campo in APUNTES:
+        t.add_argument(f"--{campo}")
     a = p.parse_args()
     if a.orden == "ver":
         videos = sorted((a.datos / "videos").glob("*/")) if (a.datos / "videos").exists() else []
@@ -172,6 +186,8 @@ def main():
         salida = carpeta(a.datos, a.clase, a.etapa)
     elif a.orden == "nuevo":
         salida = nuevo(a.datos, a.titulo, a.clase, a.ruta, a.estado)
+    elif a.orden == "apuntar":
+        salida = apuntar(a.datos, a.id, **{c: getattr(a, c) for c in APUNTES})
     else:
         salida = mover(a.datos, a.id, a.estado, a.enlace)
     print(salida if isinstance(salida, str) else json.dumps(salida, indent=2, ensure_ascii=False))

@@ -148,8 +148,9 @@ def enlaces(datos, id_):
             salida[red] = r["enlace"] = post["releaseURL"]
             if post["releaseURL"] not in v["enlaces"]:
                 v["enlaces"].append(post["releaseURL"])
-    if v["enlaces"]:
+    if v["enlaces"] and v["estado"] != "Publicado":
         v["estado"] = "Publicado"
+        v["publicado"] = datetime.now().strftime("%Y-%m-%d")
     estado.guardar_video(datos, id_, v)
     return salida
 
