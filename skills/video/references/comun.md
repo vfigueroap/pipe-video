@@ -62,6 +62,6 @@ Lanza en paralelo solo lo que no comparta archivos, por ejemplo una investigaci�
 
 ## Notion, si está conectado
 
-Busca una base llamada Contenido. Refleja ahí cada cambio: Título, Estado, Hook, Plataforma, Archivo, Enlace, Prueba A/B, Vistas, Guardados, Compartidos y Seguidores ganados. Lo que proponga un agente entra con Origen = Agente. Guarda la dirección de la fila con `estado.py apuntar <id> --notion <url>`.
+Busca una base llamada Contenido. Refleja ahí cada cambio: Título, Estado, Hook, Plataforma, Archivo, Enlace, Prueba A/B, Vistas, Guardados, Compartidos, Seguidores ganados, Retención %, Tiempo medio (s), Vistas completas % y Se van antes de 3 s %. Lo que proponga un agente entra con Origen = Agente. Guarda la dirección de la fila con `estado.py apuntar <id> --notion <url>`.
 
 Llena solo columnas que existan. Para crear columnas o estados, pide permiso.

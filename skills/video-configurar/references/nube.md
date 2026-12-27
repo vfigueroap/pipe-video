@@ -10,7 +10,7 @@ Todo corre en la nube menos Postiz, el asistente y las búsquedas que piden la s
 |---|---|
 | La dirección pública de Postiz (`*.ts.net`) | Subir y medir |
 | `openaipublic.azureedge.net` | Modelos de Whisper |
-| `download.pytorch.org` | Whisper sin los 5 GB de soporte para GPU |
+| `download.pytorch.org`, `download-r2.pytorch.org` | Whisper sin los 5 GB de soporte para GPU |
 | `www.youtube.com`, `www.tiktok.com` | Buscar ideas con yt-dlp |
 | `api.scrapecreators.com` | TikTok e Instagram con last30days, si hay clave |
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Prepara una grabación para video-use: la pasa a vertical y la transcribe sin claves."""
+"""Lo que falta entre las herramientas: pasar a vertical, transcribir sin claves y ajustar el volumen."""
 import argparse
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -20,6 +21,28 @@ def a_palabras(whisper):
     return {"words": palabras}
 
 
+def silencios(video):
+    # shortcut: umbral fijo de -35 dB; con mucho ruido de fondo no detecta pausas y los tiempos quedan como los dio Whisper.
+    log = correr(["ffmpeg", "-hide_banner", "-nostats", "-i", str(video), "-vn", "-af", "silencedetect=n=-35dB:d=0.3", "-f", "null", "-"]).stderr
+    inicios = [max(0.0, float(x)) for x in re.findall(r"silence_start: (-?[\d.]+)", log)]
+    fines = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", log)]
+    return list(zip(inicios, [*fines, float("inf")]))
+
+
+def ajustar(palabras, pausas):
+    """Whisper alarga las palabras hacia el silencio vecino. Con eso, los cortes dejarían las pausas adentro."""
+    ajustadas = []
+    for p in palabras:
+        inicio, fin = p["start"], p["end"]
+        for a, b in pausas:
+            if a <= inicio < b < fin:
+                inicio = b
+            if inicio < a < fin <= b:
+                fin = a
+        ajustadas.append({**p, "start": round(inicio, 3), "end": round(fin, 3)})
+    return ajustadas
+
+
 def transcribir(video, edicion, idioma="es", modelo="small"):
     video, edicion = Path(video), Path(edicion)
     salida = edicion / "transcripts" / f"{video.stem}.json"
@@ -29,6 +52,7 @@ def transcribir(video, edicion, idioma="es", modelo="small"):
         herramientas.ejecutar([python, "-m", "whisper", str(video.resolve()), "--model", modelo, "--language", idioma,
                                "--word_timestamps", "True", "--output_format", "json", "--output_dir", tmp, "--fp16", "False"])
         palabras = a_palabras(json.loads((Path(tmp) / f"{video.stem}.json").read_text(encoding="utf-8")))
+    palabras["words"] = ajustar(palabras["words"], silencios(video))
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps(palabras, ensure_ascii=False), encoding="utf-8")
     return salida
@@ -46,6 +70,17 @@ def vertical(origen, salida, centro=0.5):
     return Path(salida)
 
 
+def volumen(origen, salida):
+    """Lleva la mezcla completa a -14 LUFS en dos pasadas: medir y ajustar."""
+    objetivo = "loudnorm=I=-14:TP=-1.5:LRA=11"
+    log = correr(["ffmpeg", "-hide_banner", "-nostats", "-i", str(origen), "-vn", "-af", f"{objetivo}:print_format=json", "-f", "null", "-"]).stderr
+    m = json.loads(log[log.rindex("{"):log.rindex("}") + 1])
+    medido = ":".join(f"measured_{k}={m[f'input_{v}']}" for k, v in (("I", "i"), ("TP", "tp"), ("LRA", "lra"), ("thresh", "thresh")))
+    correr(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-af", f"{objetivo}:{medido}:offset={m['target_offset']}:linear=true", "-movflags", "+faststart", str(salida)])
+    return Path(salida)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="orden", required=True)
@@ -53,6 +88,9 @@ def main():
     v.add_argument("origen", type=Path)
     v.add_argument("salida", type=Path)
     v.add_argument("--centro", type=float, default=0.5, help="posición horizontal de la persona, de 0 a 1")
+    n = sub.add_parser("volumen", help="deja el audio a -14 LUFS sin tocar la imagen")
+    n.add_argument("origen", type=Path)
+    n.add_argument("salida", type=Path)
     t = sub.add_parser("transcribir")
     t.add_argument("video", type=Path)
     t.add_argument("--edicion", type=Path, help="carpeta edit de video-use (por defecto, junto al video)")
@@ -61,6 +99,8 @@ def main():
     a = p.parse_args()
     if a.orden == "vertical":
         print(vertical(a.origen, a.salida, a.centro))
+    elif a.orden == "volumen":
+        print(volumen(a.origen, a.salida))
     else:
         print(transcribir(a.video, a.edicion or a.video.parent / "edit", a.idioma, a.modelo))
 

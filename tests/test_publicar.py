@@ -104,6 +104,22 @@ class Publicar(unittest.TestCase):
             p.publicar(self.datos, self.id, "instagram")
         self.assertEqual(self.servidor.recibidos, [])
 
+    def test_el_mismo_video_en_otra_ruta_sigue_aprobado(self):
+        self.aprobar()
+        otra = self.archivo.rename(self.datos / "bajado-de-drive.mp4")
+        with self.assertRaisesRegex(e.Alto, "--archivo"):
+            p.publicar(self.datos, self.id, "instagram")
+        p.publicar(self.datos, self.id, "instagram", archivo=otra)
+        self.assertEqual(len(self.servidor.recibidos), 1)
+
+    def test_otro_video_por_la_opcion_archivo_se_rechaza(self):
+        self.aprobar()
+        otro = self.datos / "otro.mp4"
+        otro.write_bytes(b"otro video")
+        with self.assertRaisesRegex(e.Alto, "aprob"):
+            p.publicar(self.datos, self.id, "instagram", archivo=otro)
+        self.assertEqual(self.servidor.recibidos, [])
+
     def test_si_alguien_edita_lo_aprobado_no_sube_nada(self):
         for campo, valor in {"texto": "otro", "hora": "2031-01-01T00:00:00Z", "cuenta": "c-tt", "titulo": "x", "directo": True, "con_ia": True}.items():
             with self.subTest(campo):

@@ -47,7 +47,8 @@
       "nube": true,
       "sitios": [
         "openaipublic.azureedge.net",
-        "download.pytorch.org"
+        "download.pytorch.org",
+        "download-r2.pytorch.org"
       ],
       "pip": [
         "--extra-index-url",

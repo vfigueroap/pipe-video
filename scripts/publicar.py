@@ -15,7 +15,7 @@ import herramientas
 from estado import Alto
 
 REDES = ("instagram", "facebook", "tiktok", "youtube", "x")
-APROBADO = ("archivo", "archivo_sha256", "red", "cuenta", "texto", "titulo", "hora", "directo", "con_ia")
+APROBADO = ("archivo_sha256", "red", "cuenta", "texto", "titulo", "hora", "directo", "con_ia")
 TOLERANCIA = timedelta(minutes=10)
 
 
@@ -97,7 +97,7 @@ def ajustes(r):
     return {}
 
 
-def publicar(datos, id_, red):
+def publicar(datos, id_, red, archivo=None):
     v = estado.video(datos, id_)
     r = v.get("publicaciones", {}).get(red)
     if not r:
@@ -106,13 +106,16 @@ def publicar(datos, id_, red):
         raise Alto(f"Este video ya se envió a {red}.")
     if r.get("envio") == "en duda":
         raise Alto("El envío anterior se cortó a la mitad. Mira en Postiz si salió antes de volver a intentarlo.")
-    if huella(r) != r["huella"] or sha256(r["archivo"]) != r["archivo_sha256"]:
+    archivo = Path(archivo or r["archivo"])
+    if not archivo.is_file():
+        raise Alto(f"No está {archivo}. Baja de Drive el video aprobado e indica dónde quedó con --archivo.")
+    if huella(r) != r["huella"] or sha256(archivo) != r["archivo_sha256"]:
         raise Alto("El video o sus datos cambiaron después de tu aprobación. Hay que aprobarlo de nuevo.")
     hora = max(vigente(leer_hora(r["hora"])), datetime.now(timezone.utc) + timedelta(minutes=1))
     cuentas = {c["id"]: c["identifier"] for c in postiz("integrations:list") if not c.get("disabled")}
     if cuentas.get(r["cuenta"], "").split("-")[0] != red:
         raise Alto(f"La cuenta {r['cuenta']} no es una cuenta activa de {red} en Postiz.")
-    media = postiz("upload", r["archivo"])
+    media = postiz("upload", str(archivo))
     envio = {"type": "schedule", "creationMethod": "CLI", "date": hora.strftime("%Y-%m-%dT%H:%M:%SZ"), "shortLink": False,
              "tags": [], "posts": [{"integration": {"id": r["cuenta"]}, "settings": ajustes(r),
                                     "value": [{"content": r["texto"], "image": [{"id": media["id"], "path": media["path"]}], "delay": 0}]}]}
@@ -173,6 +176,7 @@ def main():
     s = sub.add_parser("subir", help="sube un video aprobado")
     s.add_argument("id")
     s.add_argument("--red", choices=REDES, required=True)
+    s.add_argument("--archivo", type=Path, help="si el video aprobado ahora está en otra ruta")
     n = sub.add_parser("enlaces", help="trae los enlaces de lo ya enviado")
     n.add_argument("id")
     args = p.parse_args()
@@ -182,7 +186,7 @@ def main():
         salida = aprobar(args.datos, args.id, args.archivo, args.red, args.cuenta, args.texto.read_text(encoding="utf-8").strip(),
                          args.titulo, args.hora, args.directo, args.con_ia)
     elif args.orden == "subir":
-        salida = publicar(args.datos, args.id, args.red)
+        salida = publicar(args.datos, args.id, args.red, args.archivo)
     else:
         salida = enlaces(args.datos, args.id)
     print(json.dumps(salida, indent=2, ensure_ascii=False))

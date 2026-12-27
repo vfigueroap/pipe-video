@@ -12,16 +12,18 @@ Lee [comun.md](../video/references/comun.md) y el `aprendizajes-` más reciente.
 
 | Red | Con qué | Límite |
 |---|---|---|
-| YouTube | `yt-dlp` | Puede pedir verificación desde la nube |
+| YouTube | `yt-dlp` | Desde la nube entrega datos, no el archivo del video |
 | TikTok por cuenta | `yt-dlp` | La búsqueda por etiqueta está rota en yt-dlp |
 | TikTok, Instagram y X por tema | `last30days` | Necesita clave; sin ella trae poco |
 | Instagram, X y Facebook | `agent-reach` | Solo en el equipo de la persona, con su sesión |
 
 ```bash
 YT="$(python3 <raíz>/scripts/herramientas.py instalar yt-dlp)/.venv/bin/python -m yt_dlp"
-$YT --flat-playlist -J "ytsearch20:<tema>"
-$YT --flat-playlist -J --playlist-end 30 "https://www.youtube.com/@cuenta/shorts"
-$YT --flat-playlist -J --playlist-end 30 "https://www.tiktok.com/@cuenta"
+F='%(view_count)s|%(upload_date)s|%(title)s|%(webpage_url)s'
+$YT --flat-playlist --print "$F" "ytsearch20:<tema>"
+$YT --flat-playlist --playlist-end 30 --print "$F" "https://www.tiktok.com/@cuenta"
+# En los Shorts de una cuenta, --flat-playlist no trae vistas. Sin él tarda unos segundos por video.
+$YT --js-runtimes node --skip-download --playlist-end 12 --print "$F" "https://www.youtube.com/@cuenta/shorts"
 
 L=$(python3 <raíz>/scripts/herramientas.py instalar last30days)
 python3 "$L/skills/last30days/scripts/last30days.py" "<tema>" --emit=json

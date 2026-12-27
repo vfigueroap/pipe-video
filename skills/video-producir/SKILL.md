@@ -22,7 +22,7 @@ Delega en el [editor](../video/roles/editor.md).
    ```bash
    python3 <raíz>/scripts/editar.py transcribir toma-v.mp4 --idioma es
    ```
-4. Corta con `video-use`. Lee su `SKILL.md`, salta su transcripción y usa la que ya hiciste:
+4. Corta con `video-use`. Lee su `SKILL.md`, salta su transcripción y usa la que ya hiciste. Con `takes_packed.md` a la vista escribe `edit/edl.json`, dejando entre 0,05 y 0,2 s de aire en cada borde:
    ```bash
    V=$(python3 <raíz>/scripts/herramientas.py instalar video-use); P="$V/.venv/bin/python"
    $P "$V/helpers/pack_transcripts.py" --edit-dir edit
@@ -45,7 +45,12 @@ Delega en el [animador](../video/roles/animador.md).
    $H tts --text-file voz.txt --voice ef_dora --lang es -o voz.wav
    ```
 4. Sonidos con `earshot`. Estilos en `huashu-design`, `lemo-opuscar`, `claude-animated-shorts` o `video-shotcraft`: lee su `aviso` antes.
-5. Corre `$H check --json`, mira cuadros con `$H snapshot` y exporta con `$H render --quality delivery -o final.mp4`.
+5. Corre `$H check --json` y mira cuadros con `$H snapshot`. Aunque diga `ok`, corrige los avisos de textos que se pisan o quedan fuera de la zona segura: en el celular se ven mal.
+6. Exporta y ajusta el volumen de la mezcla, que HyperFrames no toca:
+   ```bash
+   $H render --quality delivery -o mezcla.mp4
+   python3 <raíz>/scripts/editar.py volumen mezcla.mp4 final.mp4
+   ```
 
 ## Entregar
 
