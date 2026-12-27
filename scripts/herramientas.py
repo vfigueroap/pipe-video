@@ -12,6 +12,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from estado import Alto
+
 RAIZ = Path(__file__).resolve().parent.parent
 CASA = Path(os.environ.get("PIPE_VIDEO_CASA", Path.home() / ".pipe-video"))
 MANIFIESTOS = (
@@ -21,10 +23,6 @@ MANIFIESTOS = (
     ".cursor-plugin/plugin.json",
     ".antigravity-plugin/plugin.json",
 )
-
-
-class Alto(Exception):
-    """Algo que la persona debe saber o decidir antes de seguir."""
 
 
 def leer(ruta):
