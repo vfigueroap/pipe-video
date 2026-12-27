@@ -65,7 +65,7 @@ pipe-video/  (MIT)
 |---|---|
 | Ideas, guiones, transcripción, edición, animación, revisión, subida (le habla a Postiz), métricas, tareas programadas | Postiz y su base de datos; asistente de claves; búsquedas que exigen tu sesión iniciada (Facebook) |
 
-Postiz queda visible por Tailscale Funnel en la raíz `/`, junto a tu ruta `/webhook` de n8n. Falta probar esa convivencia en el HP. Codex y Cursor usan los mismos scripts en su nube; para Drive fuera de Claude se usa `rclone`.
+Postiz queda visible por Tailscale Funnel en la raíz `/`. Si Funnel ya publica otra ruta, falta probar que convivan. Codex y Cursor usan los mismos scripts en su nube; para Drive fuera de Claude se usa `rclone`.
 
 ### Memoria de carpetas
 
@@ -126,7 +126,7 @@ Avisos de licencia: las guías de lemo-opuscar se usan pero no se copian al plug
 Cada fase termina con pruebas, commit y push a `claude/dreamy-fermi-162f0y`. No abro pull request sin que lo pidas.
 
 0. **Documento y pruebas de humo**
-   - Editar el doc [Ciclo de contenido](https://claude.ai/artifact/FMWS93dbe5BSuHwTYU49nA): en Listo, sube el agente con tu sí; "Nada se publica sin tu sí"; carpetas y Postiz. El aviso de Discord seguirá diciendo "Publicar lo haces tú" hasta cambiarlo en n8n.
+   - Editar el doc Ciclo de contenido: en Listo, sube el agente con tu sí; "Nada se publica sin tu sí"; carpetas y Postiz.
    - Guardar el diseño en `docs/superpowers/specs/2026-12-27-pipe-video-design.md`.
    - Proponerte un entorno de nube personal `pipe-video` con los sitios necesarios, sin tocar tu Default. Aparecerá una tarjeta para aprobar.
    - Probar: instalar repos de terceros en la nube, subir y bajar un video grande de Drive, Whisper en CPU, un render de HyperFrames y video-use con la transcripción de Whisper.
